@@ -16,8 +16,12 @@ public partial class MainWindowViewModel : ViewModelBase
     private readonly SemaphoreSlim _thumbGate = new(2);
     private readonly SemaphoreSlim _analyzeGate = new(3);
     private CancellationTokenSource? _loadCts;
+    private CancellationTokenSource? _editPreviewCts;
     private int _previewGeneration;
     private int _qualityUiGeneration;
+    private int _editUiLock;
+    private string? _cachedPreviewPath;
+    private byte[]? _cachedBasePreview;
 
     public ObservableCollection<PhotoItemViewModel> VisiblePhotos { get; } = new();
     public ObservableCollection<HistogramBar> CurrentHistogram { get; } = new();
@@ -117,6 +121,41 @@ public partial class MainWindowViewModel : ViewModelBase
 
     [ObservableProperty]
     private int _softRejectCount;
+
+    // --- Коррекция текущего кадра (привязка слайдеров) ---
+
+    [ObservableProperty]
+    private double _editExposure;
+
+    [ObservableProperty]
+    private double _editContrast;
+
+    [ObservableProperty]
+    private double _editHighlights;
+
+    [ObservableProperty]
+    private double _editShadows;
+
+    [ObservableProperty]
+    private double _editTemperature;
+
+    [ObservableProperty]
+    private double _editTint;
+
+    [ObservableProperty]
+    private double _editSaturation;
+
+    [ObservableProperty]
+    private double _editVibrance;
+
+    [ObservableProperty]
+    private double _editSharpen;
+
+    [ObservableProperty]
+    private double _editDenoise;
+
+    [ObservableProperty]
+    private bool _hasActiveEdit;
 
     public MainWindowViewModel()
     {
@@ -245,7 +284,8 @@ public partial class MainWindowViewModel : ViewModelBase
                 try
                 {
                     var dest = Path.Combine(destination, Path.GetFileNameWithoutExtension(photo.FileName) + ".jpg");
-                    RawDecoder.ExportJpeg(photo.Path, dest);
+                    var edit = photo.Edit.IsDefault ? null : photo.Edit.Clone();
+                    RawDecoder.ExportJpeg(photo.Path, dest, RawDecoder.DefaultJpegQuality, edit);
                     ok++;
                 }
                 catch (Exception ex)
@@ -317,6 +357,22 @@ public partial class MainWindowViewModel : ViewModelBase
         SelectedTriageStage = TriageStages.First(s => s.Id == "rate");
     }
 
+    [RelayCommand]
+    private void ResetEdit()
+    {
+        if (SelectedPhoto is null)
+        {
+            return;
+        }
+
+        SelectedPhoto.Edit.Reset();
+        PushEditToUi(SelectedPhoto.Edit);
+        PersistEdit(SelectedPhoto);
+        HasActiveEdit = false;
+        _ = RefreshCorrectedPreviewAsync(SelectedPhoto, forceReloadBase: false);
+        StatusText = $"Коррекция сброшена: {SelectedPhoto.FileName}";
+    }
+
     public Task LoadFolderAsync(string folder)
     {
         _loadCts?.Cancel();
@@ -333,7 +389,10 @@ public partial class MainWindowViewModel : ViewModelBase
         SoftRejectCount = 0;
         TriageSummary = "";
         PreviewImage = null;
+        _cachedPreviewPath = null;
+        _cachedBasePreview = null;
         ClearQualityUi();
+        ClearEditUi();
         VisiblePhotos.Clear();
         _allPhotos.Clear();
 
@@ -345,6 +404,11 @@ public partial class MainWindowViewModel : ViewModelBase
             var record = _ratings.Get(item.FileName);
             item.Rating = record.Rating;
             item.IsSelected = record.Selected;
+            if (record.Edit is not null)
+            {
+                item.Edit.CopyFrom(record.Edit);
+            }
+
             _allPhotos.Add(item);
         }
 
@@ -453,6 +517,7 @@ public partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(CanGoPrevious));
         OnPropertyChanged(nameof(CanGoNext));
         UpdateQualityUi(value);
+        PushEditToUi(value?.Edit);
         _ = LoadPreviewAsync(value);
     }
 
@@ -460,6 +525,17 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         OnPropertyChanged(nameof(CanDeleteSoftRejects));
     }
+
+    partial void OnEditExposureChanged(double value) => OnEditSliderChanged();
+    partial void OnEditContrastChanged(double value) => OnEditSliderChanged();
+    partial void OnEditHighlightsChanged(double value) => OnEditSliderChanged();
+    partial void OnEditShadowsChanged(double value) => OnEditSliderChanged();
+    partial void OnEditTemperatureChanged(double value) => OnEditSliderChanged();
+    partial void OnEditTintChanged(double value) => OnEditSliderChanged();
+    partial void OnEditSaturationChanged(double value) => OnEditSliderChanged();
+    partial void OnEditVibranceChanged(double value) => OnEditSliderChanged();
+    partial void OnEditSharpenChanged(double value) => OnEditSliderChanged();
+    partial void OnEditDenoiseChanged(double value) => OnEditSliderChanged();
 
     private async Task AnalyzeFolderAsync(CancellationToken token)
     {
@@ -613,6 +689,94 @@ public partial class MainWindowViewModel : ViewModelBase
         _ratings.Set(photo.FileName, photo.Rating, photo.IsSelected);
     }
 
+    private void PersistEdit(PhotoItemViewModel photo)
+    {
+        _ratings.SetEdit(photo.FileName, photo.Edit.IsDefault ? null : photo.Edit);
+    }
+
+    private void OnEditSliderChanged()
+    {
+        if (_editUiLock > 0 || SelectedPhoto is null)
+        {
+            return;
+        }
+
+        PullEditFromUi(SelectedPhoto.Edit);
+        PersistEdit(SelectedPhoto);
+        HasActiveEdit = !SelectedPhoto.Edit.IsDefault;
+        ScheduleEditPreview(SelectedPhoto);
+    }
+
+    private void PullEditFromUi(ColorCorrectionSettings target)
+    {
+        target.Exposure = EditExposure;
+        target.Contrast = EditContrast;
+        target.Highlights = EditHighlights;
+        target.Shadows = EditShadows;
+        target.Temperature = EditTemperature;
+        target.Tint = EditTint;
+        target.Saturation = EditSaturation;
+        target.Vibrance = EditVibrance;
+        target.Sharpen = EditSharpen;
+        target.Denoise = EditDenoise;
+        target.Clamp();
+    }
+
+    private void PushEditToUi(ColorCorrectionSettings? source)
+    {
+        _editUiLock++;
+        try
+        {
+            var edit = source ?? new ColorCorrectionSettings();
+            EditExposure = edit.Exposure;
+            EditContrast = edit.Contrast;
+            EditHighlights = edit.Highlights;
+            EditShadows = edit.Shadows;
+            EditTemperature = edit.Temperature;
+            EditTint = edit.Tint;
+            EditSaturation = edit.Saturation;
+            EditVibrance = edit.Vibrance;
+            EditSharpen = edit.Sharpen;
+            EditDenoise = edit.Denoise;
+            HasActiveEdit = !edit.IsDefault;
+        }
+        finally
+        {
+            _editUiLock--;
+        }
+    }
+
+    private void ClearEditUi()
+    {
+        PushEditToUi(new ColorCorrectionSettings());
+        HasActiveEdit = false;
+    }
+
+    private void ScheduleEditPreview(PhotoItemViewModel photo)
+    {
+        _editPreviewCts?.Cancel();
+        _editPreviewCts = new CancellationTokenSource();
+        var token = _editPreviewCts.Token;
+        _ = DebouncedEditPreviewAsync(photo, token);
+    }
+
+    private async Task DebouncedEditPreviewAsync(PhotoItemViewModel photo, CancellationToken token)
+    {
+        try
+        {
+            await Task.Delay(120, token);
+            if (token.IsCancellationRequested || !ReferenceEquals(SelectedPhoto, photo))
+            {
+                return;
+            }
+
+            await RefreshCorrectedPreviewAsync(photo, forceReloadBase: false);
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
     private void ApplyFilterAndSort(bool keepSelection)
     {
         var previous = keepSelection ? SelectedPhoto : null;
@@ -706,27 +870,14 @@ public partial class MainWindowViewModel : ViewModelBase
         if (photo is null)
         {
             PreviewImage = null;
+            _cachedPreviewPath = null;
+            _cachedBasePreview = null;
             return;
         }
 
         try
         {
-            var bytes = await Task.Run(() => RawDecoder.LoadPreviewJpeg(photo.Path, maxEdge: 2400));
-            if (generation != _previewGeneration)
-            {
-                return;
-            }
-
-            await Dispatcher.UIThread.InvokeAsync(() =>
-            {
-                if (generation != _previewGeneration)
-                {
-                    return;
-                }
-
-                using var stream = new MemoryStream(bytes);
-                PreviewImage = new Bitmap(stream);
-            });
+            await RefreshCorrectedPreviewAsync(photo, forceReloadBase: true, generation);
         }
         catch (Exception ex)
         {
@@ -735,6 +886,60 @@ public partial class MainWindowViewModel : ViewModelBase
                 StatusText = $"Не удалось открыть {photo.FileName}: {ex.Message}";
             }
         }
+    }
+
+    private async Task RefreshCorrectedPreviewAsync(
+        PhotoItemViewModel photo,
+        bool forceReloadBase,
+        int? generation = null)
+    {
+        var gen = generation ?? ++_previewGeneration;
+        var path = photo.Path;
+        var edit = photo.Edit.Clone();
+
+        byte[]? cached;
+        string? cachedPath;
+        lock (this)
+        {
+            cached = _cachedBasePreview;
+            cachedPath = _cachedPreviewPath;
+        }
+
+        var reuseCache = !forceReloadBase &&
+                         cached is not null &&
+                         cachedPath is not null &&
+                         string.Equals(cachedPath, path, StringComparison.OrdinalIgnoreCase);
+
+        var (baseJpeg, corrected) = await Task.Run(() =>
+        {
+            var baseBytes = reuseCache
+                ? cached!
+                : RawDecoder.LoadBasePreviewJpeg(path, maxEdge: 2400);
+            var jpeg = ColorCorrectionService.ApplyToJpeg(baseBytes, edit, quality: 85);
+            return (baseBytes, jpeg);
+        });
+
+        if (gen != _previewGeneration)
+        {
+            return;
+        }
+
+        lock (this)
+        {
+            _cachedPreviewPath = path;
+            _cachedBasePreview = baseJpeg;
+        }
+
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            if (gen != _previewGeneration)
+            {
+                return;
+            }
+
+            using var stream = new MemoryStream(corrected);
+            PreviewImage = new Bitmap(stream);
+        });
     }
 
     private async Task LoadThumbnailsAsync(CancellationToken token)

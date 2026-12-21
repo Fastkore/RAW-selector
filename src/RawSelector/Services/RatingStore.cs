@@ -6,7 +6,7 @@ using RawSelector.Models;
 namespace RawSelector.Services;
 
 /// <summary>
-/// Рейтинги хранятся рядом с папкой снимков (sidecar JSON)
+/// Рейтинги и правка кадра хранятся рядом с папкой снимков (sidecar JSON)
 /// и дублируются в локальные данные приложения. RAW-файлы не изменяются.
 /// </summary>
 public sealed class RatingStore
@@ -50,7 +50,7 @@ public sealed class RatingStore
     {
         if (_items.TryGetValue(fileName, out var record))
         {
-            return record;
+            return CloneRecord(record);
         }
 
         return new PhotoRatingRecord();
@@ -59,13 +59,50 @@ public sealed class RatingStore
     public void Set(string fileName, int rating, bool selected)
     {
         rating = Math.Clamp(rating, 0, 5);
-        if (rating == 0 && !selected)
+        var existing = _items.TryGetValue(fileName, out var current) ? current : null;
+        var edit = existing?.Edit;
+
+        if (rating == 0 && !selected && (edit is null || edit.IsDefault))
         {
             _items.Remove(fileName);
         }
         else
         {
-            _items[fileName] = new PhotoRatingRecord { Rating = rating, Selected = selected };
+            _items[fileName] = new PhotoRatingRecord
+            {
+                Rating = rating,
+                Selected = selected,
+                Edit = edit is null || edit.IsDefault ? null : edit.Clone()
+            };
+        }
+
+        Save();
+    }
+
+    public void SetEdit(string fileName, ColorCorrectionSettings? edit)
+    {
+        var existing = _items.TryGetValue(fileName, out var current)
+            ? current
+            : new PhotoRatingRecord();
+
+        var normalized = edit is null || edit.IsDefault ? null : edit.Clone();
+        if (normalized is not null)
+        {
+            normalized.Clamp();
+        }
+
+        if (existing.Rating == 0 && !existing.Selected && normalized is null)
+        {
+            _items.Remove(fileName);
+        }
+        else
+        {
+            _items[fileName] = new PhotoRatingRecord
+            {
+                Rating = existing.Rating,
+                Selected = existing.Selected,
+                Edit = normalized
+            };
         }
 
         Save();
@@ -80,10 +117,15 @@ public sealed class RatingStore
 
         var payload = new RatingStoreFile
         {
-            Version = 1,
+            Version = 2,
             UpdatedUtc = DateTime.UtcNow,
-            Items = new Dictionary<string, PhotoRatingRecord>(_items, StringComparer.OrdinalIgnoreCase)
+            Items = new Dictionary<string, PhotoRatingRecord>(_items.Count, StringComparer.OrdinalIgnoreCase)
         };
+
+        foreach (var pair in _items)
+        {
+            payload.Items[pair.Key] = CloneRecord(pair.Value);
+        }
 
         TryWrite(SidecarPath(_folder), payload);
         Directory.CreateDirectory(AppDataDirectory);
@@ -105,9 +147,16 @@ public sealed class RatingStore
     {
         foreach (var pair in file.Items)
         {
-            _items[pair.Key] = pair.Value;
+            _items[pair.Key] = CloneRecord(pair.Value);
         }
     }
+
+    private static PhotoRatingRecord CloneRecord(PhotoRatingRecord source) => new()
+    {
+        Rating = source.Rating,
+        Selected = source.Selected,
+        Edit = source.Edit is null || source.Edit.IsDefault ? null : source.Edit.Clone()
+    };
 
     private static string SidecarPath(string folder) => Path.Combine(folder, SidecarFileName);
 

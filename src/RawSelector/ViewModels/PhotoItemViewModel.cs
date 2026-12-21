@@ -10,10 +10,14 @@ public partial class PhotoItemViewModel : ViewModelBase
     {
         Path = path;
         FileName = System.IO.Path.GetFileName(path);
+        Edit = new ColorCorrectionSettings();
     }
 
     public string Path { get; }
     public string FileName { get; }
+
+    /// <summary>Параметры коррекции этого кадра (живут в памяти; пишутся в sidecar).</summary>
+    public ColorCorrectionSettings Edit { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(RatingText))]
