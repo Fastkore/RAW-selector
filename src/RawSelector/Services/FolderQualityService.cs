@@ -15,17 +15,16 @@ public sealed class FolderQualityService
             return;
         }
 
-        var ordered = analyzed
-            .Select((m, index) => (Metric: m, Index: index, Score: m.AbsoluteSharpness))
-            .OrderBy(x => x.Score)
-            .ToList();
+        var min = analyzed.Min(m => m.AbsoluteSharpness);
+        var max = analyzed.Max(m => m.AbsoluteSharpness);
+        var span = max - min;
+        var allTied = analyzed.Count == 1 || span <= 1e-12;
 
-        for (var i = 0; i < ordered.Count; i++)
+        foreach (var metric in analyzed)
         {
-            var relative = ordered.Count == 1
+            metric.RelativeSharpness = allTied
                 ? 50
-                : (int)Math.Round(100.0 * i / (ordered.Count - 1));
-            ordered[i].Metric.RelativeSharpness = relative;
+                : (int)Math.Round(100.0 * (metric.AbsoluteSharpness - min) / span);
         }
 
         var median = Median(analyzed.Select(m => m.AbsoluteSharpness).ToList());
@@ -35,15 +34,19 @@ public sealed class FolderQualityService
 
         foreach (var metric in analyzed)
         {
-            metric.Badge = metric.RelativeSharpness switch
-            {
-                < 33 => SharpnessBadge.Soft,
-                > 66 => SharpnessBadge.Sharp,
-                _ => SharpnessBadge.Normal
-            };
+            metric.Badge = allTied
+                ? SharpnessBadge.Normal
+                : metric.RelativeSharpness switch
+                {
+                    < 33 => SharpnessBadge.Soft,
+                    > 66 => SharpnessBadge.Sharp,
+                    _ => SharpnessBadge.Normal
+                };
 
             // Мягкий брак: нижние ~20% и заметно ниже медианы папки.
-            metric.IsSoftReject = metric.RelativeSharpness <= softCutoff
+            // При одинаковой резкости у всех кадров брака нет.
+            metric.IsSoftReject = !allTied
+                && metric.RelativeSharpness <= softCutoff
                 && (median <= 1e-9 || metric.AbsoluteSharpness < median * 0.55);
         }
     }
