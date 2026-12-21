@@ -3,6 +3,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using RawSelector.Models;
 using RawSelector.Services;
 
 namespace RawSelector.ViewModels;
@@ -10,22 +11,47 @@ namespace RawSelector.ViewModels;
 public partial class MainWindowViewModel : ViewModelBase
 {
     private readonly RatingStore _ratings = new();
+    private readonly FolderQualityService _folderQuality = new();
     private readonly List<PhotoItemViewModel> _allPhotos = new();
     private readonly SemaphoreSlim _thumbGate = new(2);
+    private readonly SemaphoreSlim _analyzeGate = new(3);
     private CancellationTokenSource? _loadCts;
     private int _previewGeneration;
+    private int _qualityUiGeneration;
 
     public ObservableCollection<PhotoItemViewModel> VisiblePhotos { get; } = new();
+    public ObservableCollection<HistogramBar> CurrentHistogram { get; } = new();
 
     public IReadOnlyList<FilterOption> Filters { get; } =
     [
         new("all", "Все снимки"),
+        new("soft", "Мягкие (брак)"),
+        new("clipped", "Пересвет"),
+        new("highiso", "Высокий ISO"),
+        new("ready", "К оценке"),
         new("unrated", "Без оценки"),
         new("rated", "С оценкой"),
         new("min3", "3★ и выше"),
         new("min4", "4★ и выше"),
         new("five", "Только 5★"),
         new("selected", "Отмеченные")
+    ];
+
+    public IReadOnlyList<SortOption> SortModes { get; } =
+    [
+        new("name", "По имени"),
+        new("sharp", "Сначала резкие"),
+        new("clip", "Сначала пересвет"),
+        new("iso", "Сначала высокий ISO")
+    ];
+
+    public IReadOnlyList<TriageStageOption> TriageStages { get; } =
+    [
+        new("browse", "Просмотр"),
+        new("soft", "1. Мягкие"),
+        new("clipped", "2. Пересвет"),
+        new("highiso", "3. Высокий ISO"),
+        new("rate", "4. Оценка")
     ];
 
     public IReadOnlyList<ExportModeOption> ExportModes { get; } =
@@ -45,6 +71,12 @@ public partial class MainWindowViewModel : ViewModelBase
     private FilterOption? _selectedFilter;
 
     [ObservableProperty]
+    private SortOption? _selectedSort;
+
+    [ObservableProperty]
+    private TriageStageOption? _selectedTriageStage;
+
+    [ObservableProperty]
     private PhotoItemViewModel? _selectedPhoto;
 
     [ObservableProperty]
@@ -54,14 +86,43 @@ public partial class MainWindowViewModel : ViewModelBase
     private bool _isBusy;
 
     [ObservableProperty]
+    private bool _isAnalyzing;
+
+    [ObservableProperty]
+    private double _analysisProgress;
+
+    [ObservableProperty]
+    private string _analysisStatus = "";
+
+    [ObservableProperty]
     private int _exportMinRating = 4;
 
     [ObservableProperty]
     private ExportModeOption? _selectedExportMode;
 
+    [ObservableProperty]
+    private string _qualitySharpnessText = "Резкость: —";
+
+    [ObservableProperty]
+    private string _qualityBadgeText = "—";
+
+    [ObservableProperty]
+    private string _qualityExifText = "EXIF: —";
+
+    [ObservableProperty]
+    private string _qualityClipText = "";
+
+    [ObservableProperty]
+    private string _triageSummary = "";
+
+    [ObservableProperty]
+    private int _softRejectCount;
+
     public MainWindowViewModel()
     {
         SelectedFilter = Filters[0];
+        SelectedSort = SortModes[0];
+        SelectedTriageStage = TriageStages[0];
         SelectedExportMode = ExportModes[2];
     }
 
@@ -80,15 +141,18 @@ public partial class MainWindowViewModel : ViewModelBase
 
             var index = VisiblePhotos.IndexOf(SelectedPhoto) + 1;
             var mark = SelectedPhoto.IsSelected ? " · отмечен" : "";
-            return $"{SelectedPhoto.FileName}   {SelectedPhoto.RatingText}   {index} из {VisiblePhotos.Count}{mark}";
+            var soft = SelectedPhoto.IsSoftReject ? " · мягкий" : "";
+            return $"{SelectedPhoto.FileName}   {SelectedPhoto.RatingText}   {index} из {VisiblePhotos.Count}{mark}{soft}";
         }
     }
 
     public bool CanGoPrevious => SelectedPhoto is not null && VisiblePhotos.IndexOf(SelectedPhoto) > 0;
     public bool CanGoNext => SelectedPhoto is not null && VisiblePhotos.IndexOf(SelectedPhoto) < VisiblePhotos.Count - 1;
+    public bool CanDeleteSoftRejects => SoftRejectCount > 0 && !IsBusy;
 
     public Func<Task<string?>>? PickFolderAsync { get; set; }
     public Func<Task<string?>>? PickExportFolderAsync { get; set; }
+    public Func<string, Task<bool>>? ConfirmAsync { get; set; }
 
     [RelayCommand]
     private async Task OpenFolder()
@@ -106,16 +170,10 @@ public partial class MainWindowViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void Previous()
-    {
-        Move(-1);
-    }
+    private void Previous() => Move(-1);
 
     [RelayCommand]
-    private void Next()
-    {
-        Move(1);
-    }
+    private void Next() => Move(1);
 
     [RelayCommand]
     private void Rate(string? value)
@@ -129,10 +187,7 @@ public partial class MainWindowViewModel : ViewModelBase
     }
 
     [RelayCommand]
-    private void ClearRating()
-    {
-        ApplyRating(0);
-    }
+    private void ClearRating() => ApplyRating(0);
 
     [RelayCommand]
     private void ToggleSelected()
@@ -147,7 +202,7 @@ public partial class MainWindowViewModel : ViewModelBase
         RefreshCaption();
         if (SelectedFilter?.Id == "selected")
         {
-            ApplyFilter(keepSelection: true);
+            ApplyFilterAndSort(keepSelection: true);
         }
     }
 
@@ -206,7 +261,63 @@ public partial class MainWindowViewModel : ViewModelBase
             : $"Экспортировано {ok}, ошибок {errors.Count}. {errors[0]}";
     }
 
-    public async Task LoadFolderAsync(string folder)
+    [RelayCommand]
+    private async Task DeleteCurrent()
+    {
+        if (SelectedPhoto is null)
+        {
+            return;
+        }
+
+        var photo = SelectedPhoto;
+        if (ConfirmAsync is not null)
+        {
+            var ok = await ConfirmAsync($"Удалить файл «{photo.FileName}» с диска без возможности отмены?");
+            if (!ok)
+            {
+                return;
+            }
+        }
+
+        await DeletePhotosAsync([photo]);
+    }
+
+    [RelayCommand]
+    private async Task DeleteSoftRejects()
+    {
+        var soft = _allPhotos.Where(p => p.IsSoftReject).ToList();
+        if (soft.Count == 0)
+        {
+            StatusText = "Мягких кадров для удаления нет.";
+            return;
+        }
+
+        if (ConfirmAsync is not null)
+        {
+            var ok = await ConfirmAsync(
+                $"Удалить {soft.Count} мягких/нерезких кадров с диска?\nИсходные RAW будут удалены безвозвратно.");
+            if (!ok)
+            {
+                return;
+            }
+        }
+
+        await DeletePhotosAsync(soft);
+    }
+
+    [RelayCommand]
+    private void ShowSoftRejects()
+    {
+        SelectedTriageStage = TriageStages.First(s => s.Id == "soft");
+    }
+
+    [RelayCommand]
+    private void ShowReadyToRate()
+    {
+        SelectedTriageStage = TriageStages.First(s => s.Id == "rate");
+    }
+
+    public Task LoadFolderAsync(string folder)
     {
         _loadCts?.Cancel();
         _loadCts = new CancellationTokenSource();
@@ -216,7 +327,13 @@ public partial class MainWindowViewModel : ViewModelBase
         OnPropertyChanged(nameof(WindowTitle));
         StatusText = "Чтение папки…";
         IsBusy = true;
+        IsAnalyzing = false;
+        AnalysisProgress = 0;
+        AnalysisStatus = "";
+        SoftRejectCount = 0;
+        TriageSummary = "";
         PreviewImage = null;
+        ClearQualityUi();
         VisiblePhotos.Clear();
         _allPhotos.Clear();
 
@@ -231,18 +348,22 @@ public partial class MainWindowViewModel : ViewModelBase
             _allPhotos.Add(item);
         }
 
-        ApplyFilter(keepSelection: false);
+        SelectedTriageStage = TriageStages[0];
+        SelectedFilter = Filters[0];
+        SelectedSort = SortModes[0];
+        ApplyFilterAndSort(keepSelection: false);
         IsBusy = false;
 
         if (_allPhotos.Count == 0)
         {
             StatusText = "В папке нет файлов RW2/RAW.";
-            return;
+            return Task.CompletedTask;
         }
 
-        StatusText = $"Найдено {_allPhotos.Count} снимков. Оценки пишутся в {RatingStore.SidecarFileName} рядом с фото и в данные приложения.";
+        StatusText = $"Найдено {_allPhotos.Count} снимков. Идёт предразбор качества…";
         _ = LoadThumbnailsAsync(token);
-        await Task.CompletedTask;
+        _ = AnalyzeFolderAsync(token);
+        return Task.CompletedTask;
     }
 
     public void ApplyRating(int rating)
@@ -259,7 +380,7 @@ public partial class MainWindowViewModel : ViewModelBase
         if (SelectedFilter?.Id is "unrated" or "rated" or "min3" or "min4" or "five")
         {
             var current = SelectedPhoto;
-            ApplyFilter(keepSelection: true);
+            ApplyFilterAndSort(keepSelection: true);
             if (!VisiblePhotos.Contains(current) && VisiblePhotos.Count > 0)
             {
                 SelectedPhoto = VisiblePhotos[0];
@@ -269,7 +390,61 @@ public partial class MainWindowViewModel : ViewModelBase
 
     partial void OnSelectedFilterChanged(FilterOption? value)
     {
-        ApplyFilter(keepSelection: true);
+        if (value is null)
+        {
+            return;
+        }
+
+        // Не перетирать осознанный этап триажа при программной синхронизации.
+        ApplyFilterAndSort(keepSelection: true);
+        UpdateTriageSummary();
+    }
+
+    partial void OnSelectedSortChanged(SortOption? value)
+    {
+        ApplyFilterAndSort(keepSelection: true);
+    }
+
+    partial void OnSelectedTriageStageChanged(TriageStageOption? value)
+    {
+        if (value is null)
+        {
+            return;
+        }
+
+        var filterId = value.Id switch
+        {
+            "soft" => "soft",
+            "clipped" => "clipped",
+            "highiso" => "highiso",
+            "rate" => "ready",
+            _ => "all"
+        };
+
+        var match = Filters.FirstOrDefault(f => f.Id == filterId);
+        if (match is not null && !ReferenceEquals(SelectedFilter, match))
+        {
+            SelectedFilter = match;
+        }
+        else
+        {
+            ApplyFilterAndSort(keepSelection: true);
+        }
+
+        var sortId = value.Id switch
+        {
+            "soft" => "sharp",
+            "clipped" => "clip",
+            "highiso" => "iso",
+            _ => SelectedSort?.Id ?? "name"
+        };
+        var sort = SortModes.FirstOrDefault(s => s.Id == sortId);
+        if (sort is not null && (value.Id is "soft" or "clipped" or "highiso"))
+        {
+            SelectedSort = sort;
+        }
+
+        UpdateTriageSummary();
     }
 
     partial void OnSelectedPhotoChanged(PhotoItemViewModel? value)
@@ -277,7 +452,160 @@ public partial class MainWindowViewModel : ViewModelBase
         RefreshCaption();
         OnPropertyChanged(nameof(CanGoPrevious));
         OnPropertyChanged(nameof(CanGoNext));
+        UpdateQualityUi(value);
         _ = LoadPreviewAsync(value);
+    }
+
+    partial void OnSoftRejectCountChanged(int value)
+    {
+        OnPropertyChanged(nameof(CanDeleteSoftRejects));
+    }
+
+    private async Task AnalyzeFolderAsync(CancellationToken token)
+    {
+        if (_allPhotos.Count == 0)
+        {
+            return;
+        }
+
+        IsAnalyzing = true;
+        AnalysisProgress = 0;
+        AnalysisStatus = $"Анализ 0 / {_allPhotos.Count}";
+
+        var done = 0;
+        var total = _allPhotos.Count;
+        var tasks = _allPhotos.Select(photo => AnalyzeOneAsync(photo, token, () =>
+        {
+            var current = Interlocked.Increment(ref done);
+            var progress = 100.0 * current / total;
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (token.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                AnalysisProgress = progress;
+                AnalysisStatus = $"Анализ {current} / {total}";
+            });
+        })).ToArray();
+
+        try
+        {
+            await Task.WhenAll(tasks);
+        }
+        catch (OperationCanceledException)
+        {
+            IsAnalyzing = false;
+            return;
+        }
+
+        if (token.IsCancellationRequested)
+        {
+            IsAnalyzing = false;
+            return;
+        }
+
+        var metrics = _allPhotos
+            .Select(p => p.Quality)
+            .Where(q => q is not null)
+            .Cast<PhotoQualityMetrics>()
+            .ToList();
+        _folderQuality.RankFolder(metrics);
+
+        await Dispatcher.UIThread.InvokeAsync(() =>
+        {
+            foreach (var photo in _allPhotos)
+            {
+                // Ранжирование мутирует тот же объект — принудительно обновляем привязки.
+                var metrics = photo.Quality;
+                photo.Quality = null;
+                photo.Quality = metrics;
+            }
+
+            SoftRejectCount = _allPhotos.Count(p => p.IsSoftReject);
+            IsAnalyzing = false;
+            AnalysisProgress = 100;
+            AnalysisStatus = $"Готово: мягких {SoftRejectCount}, пересвет {_allPhotos.Count(p => p.HasClippedHighlights)}, ISO↑ {_allPhotos.Count(p => p.IsHighIso)}";
+            StatusText = $"Папка разобрана. Сначала просмотрите мягкие кадры ({SoftRejectCount}), затем пересвет/ISO, оценку ставьте в конце.";
+            UpdateTriageSummary();
+            ApplyFilterAndSort(keepSelection: true);
+            UpdateQualityUi(SelectedPhoto);
+
+            if (SoftRejectCount > 0 && SelectedTriageStage?.Id == "browse")
+            {
+                SelectedTriageStage = TriageStages.First(s => s.Id == "soft");
+            }
+        });
+    }
+
+    private async Task AnalyzeOneAsync(PhotoItemViewModel photo, CancellationToken token, Action onDone)
+    {
+        await _analyzeGate.WaitAsync(token);
+        try
+        {
+            token.ThrowIfCancellationRequested();
+            var metrics = await Task.Run(() => QualityAnalyzer.Analyze(photo.Path), token);
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                if (!token.IsCancellationRequested)
+                {
+                    photo.Quality = metrics;
+                }
+            });
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch
+        {
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                photo.Quality = new PhotoQualityMetrics { Analyzed = false };
+            });
+        }
+        finally
+        {
+            _analyzeGate.Release();
+            onDone();
+        }
+    }
+
+    private async Task DeletePhotosAsync(IReadOnlyList<PhotoItemViewModel> photos)
+    {
+        IsBusy = true;
+        var deleted = 0;
+        var errors = new List<string>();
+
+        foreach (var photo in photos.ToList())
+        {
+            try
+            {
+                if (File.Exists(photo.Path))
+                {
+                    File.Delete(photo.Path);
+                }
+
+                _allPhotos.Remove(photo);
+                _ratings.Set(photo.FileName, 0, false);
+                deleted++;
+            }
+            catch (Exception ex)
+            {
+                errors.Add($"{photo.FileName}: {ex.Message}");
+            }
+        }
+
+        SoftRejectCount = _allPhotos.Count(p => p.IsSoftReject);
+        ApplyFilterAndSort(keepSelection: false);
+        UpdateTriageSummary();
+        IsBusy = false;
+
+        StatusText = errors.Count == 0
+            ? $"Удалено файлов: {deleted}"
+            : $"Удалено {deleted}, ошибок {errors.Count}. {errors[0]}";
+        await Task.CompletedTask;
     }
 
     private void Persist(PhotoItemViewModel photo)
@@ -285,11 +613,14 @@ public partial class MainWindowViewModel : ViewModelBase
         _ratings.Set(photo.FileName, photo.Rating, photo.IsSelected);
     }
 
-    private void ApplyFilter(bool keepSelection)
+    private void ApplyFilterAndSort(bool keepSelection)
     {
         var previous = keepSelection ? SelectedPhoto : null;
+        IEnumerable<PhotoItemViewModel> query = _allPhotos.Where(MatchesFilter);
+        query = ApplySort(query);
+
         VisiblePhotos.Clear();
-        foreach (var photo in _allPhotos.Where(MatchesFilter))
+        foreach (var photo in query)
         {
             VisiblePhotos.Add(photo);
         }
@@ -304,12 +635,37 @@ public partial class MainWindowViewModel : ViewModelBase
         }
 
         RefreshCaption();
+        UpdateTriageSummary();
+    }
+
+    private IEnumerable<PhotoItemViewModel> ApplySort(IEnumerable<PhotoItemViewModel> photos)
+    {
+        return SelectedSort?.Id switch
+        {
+            "sharp" => photos
+                .OrderByDescending(p => p.IsAnalyzed)
+                .ThenByDescending(p => p.RelativeSharpness)
+                .ThenBy(p => p.FileName, StringComparer.OrdinalIgnoreCase),
+            "clip" => photos
+                .OrderByDescending(p => p.IsAnalyzed)
+                .ThenByDescending(p => p.HighlightClipPercent)
+                .ThenBy(p => p.FileName, StringComparer.OrdinalIgnoreCase),
+            "iso" => photos
+                .OrderByDescending(p => p.IsAnalyzed)
+                .ThenByDescending(p => p.IsoValue)
+                .ThenBy(p => p.FileName, StringComparer.OrdinalIgnoreCase),
+            _ => photos.OrderBy(p => p.FileName, StringComparer.OrdinalIgnoreCase)
+        };
     }
 
     private bool MatchesFilter(PhotoItemViewModel photo)
     {
         return SelectedFilter?.Id switch
         {
+            "soft" => photo.IsSoftReject,
+            "clipped" => photo.HasClippedHighlights,
+            "highiso" => photo.IsHighIso,
+            "ready" => photo.IsAnalyzed && !photo.IsSoftReject,
             "unrated" => photo.Rating == 0,
             "rated" => photo.Rating > 0,
             "min3" => photo.Rating >= 3,
@@ -431,6 +787,62 @@ public partial class MainWindowViewModel : ViewModelBase
         }
     }
 
+    private void UpdateQualityUi(PhotoItemViewModel? photo)
+    {
+        var generation = ++_qualityUiGeneration;
+        CurrentHistogram.Clear();
+
+        if (photo?.Quality is not { Analyzed: true } quality)
+        {
+            QualitySharpnessText = photo is null ? "Резкость: —" : "Резкость: анализ…";
+            QualityBadgeText = "—";
+            QualityExifText = photo?.ExifLine ?? "EXIF: —";
+            QualityClipText = "";
+            return;
+        }
+
+        if (generation != _qualityUiGeneration)
+        {
+            return;
+        }
+
+        QualitySharpnessText = quality.SharpnessLine;
+        QualityBadgeText = PhotoQualityMetrics.BadgeLabel(quality.Badge);
+        QualityExifText = quality.ExifLine;
+        QualityClipText = quality.ClipLine;
+
+        foreach (var bar in photo.HistogramBars)
+        {
+            CurrentHistogram.Add(bar);
+        }
+    }
+
+    private void ClearQualityUi()
+    {
+        QualitySharpnessText = "Резкость: —";
+        QualityBadgeText = "—";
+        QualityExifText = "EXIF: —";
+        QualityClipText = "";
+        CurrentHistogram.Clear();
+    }
+
+    private void UpdateTriageSummary()
+    {
+        if (_allPhotos.Count == 0)
+        {
+            TriageSummary = "";
+            return;
+        }
+
+        var soft = _allPhotos.Count(p => p.IsSoftReject);
+        var clipped = _allPhotos.Count(p => p.HasClippedHighlights);
+        var highIso = _allPhotos.Count(p => p.IsHighIso);
+        var ready = _allPhotos.Count(p => p.IsAnalyzed && !p.IsSoftReject);
+        SoftRejectCount = soft;
+        TriageSummary = $"Триаж: мягких {soft} · пересвет {clipped} · ISO↑ {highIso} · к оценке {ready} · всего {_allPhotos.Count}";
+        OnPropertyChanged(nameof(CanDeleteSoftRejects));
+    }
+
     private void RefreshCaption()
     {
         OnPropertyChanged(nameof(CurrentCaption));
@@ -440,5 +852,9 @@ public partial class MainWindowViewModel : ViewModelBase
 }
 
 public sealed record FilterOption(string Id, string Title);
+
+public sealed record SortOption(string Id, string Title);
+
+public sealed record TriageStageOption(string Id, string Title);
 
 public sealed record ExportModeOption(string Id, string Title);

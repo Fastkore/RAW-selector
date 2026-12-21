@@ -23,6 +23,7 @@ public partial class MainWindow : Window
 
         vm.PickFolderAsync = PickFolderAsync;
         vm.PickExportFolderAsync = PickExportFolderAsync;
+        vm.ConfirmAsync = ConfirmAsync;
 
         var args = Environment.GetCommandLineArgs();
         if (args.Length >= 2 && Directory.Exists(args[1]))
@@ -51,6 +52,51 @@ public partial class MainWindow : Window
         });
 
         return folders.Count > 0 ? folders[0].TryGetLocalPath() : null;
+    }
+
+    private async Task<bool> ConfirmAsync(string message)
+    {
+        var dialog = new Window
+        {
+            Title = "Подтверждение",
+            Width = 460,
+            Height = 200,
+            WindowStartupLocation = WindowStartupLocation.CenterOwner,
+            CanResize = false
+        };
+
+        var result = false;
+        var text = new TextBlock
+        {
+            Text = message,
+            TextWrapping = Avalonia.Media.TextWrapping.Wrap,
+            Margin = new Avalonia.Thickness(16)
+        };
+        var ok = new Button { Content = "Удалить", Margin = new Avalonia.Thickness(0, 0, 8, 0), MinWidth = 100 };
+        var cancel = new Button { Content = "Отмена", MinWidth = 100 };
+        ok.Click += (_, _) =>
+        {
+            result = true;
+            dialog.Close();
+        };
+        cancel.Click += (_, _) => dialog.Close();
+
+        var buttons = new StackPanel
+        {
+            Orientation = Avalonia.Layout.Orientation.Horizontal,
+            HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Right,
+            Margin = new Avalonia.Thickness(16),
+            Children = { ok, cancel }
+        };
+
+        var panel = new DockPanel();
+        DockPanel.SetDock(buttons, Dock.Bottom);
+        panel.Children.Add(buttons);
+        panel.Children.Add(text);
+        dialog.Content = panel;
+
+        await dialog.ShowDialog(this);
+        return result;
     }
 
     private void OnMinRatingChanged(object? sender, SelectionChangedEventArgs e)
@@ -110,6 +156,10 @@ public partial class MainWindow : Window
                 break;
             case Key.Space:
                 vm.ToggleSelectedCommand.Execute(null);
+                e.Handled = true;
+                break;
+            case Key.Delete:
+                vm.DeleteCurrentCommand.Execute(null);
                 e.Handled = true;
                 break;
         }

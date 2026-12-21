@@ -3,12 +3,12 @@
         xmlns:vm="using:RawSelector.ViewModels"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        mc:Ignorable="d" d:DesignWidth="1280" d:DesignHeight="800"
+        mc:Ignorable="d" d:DesignWidth="1400" d:DesignHeight="860"
         x:Class="RawSelector.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding WindowTitle}"
-        Width="1280" Height="800"
-        MinWidth="960" MinHeight="640"
+        Width="1400" Height="860"
+        MinWidth="1100" MinHeight="700"
         WindowStartupLocation="CenterScreen"
         KeyDown="OnKeyDown">
 
@@ -21,9 +21,21 @@
           <TextBlock Margin="12,0" VerticalAlignment="Center"
                      Text="{Binding FolderPath}" TextTrimming="CharacterEllipsis" Opacity="0.85" />
         </DockPanel>
+
         <WrapPanel>
+          <TextBlock Text="Этап:" VerticalAlignment="Center" Margin="0,0,8,0" />
+          <ComboBox Width="150" Margin="0,0,16,0"
+                    ItemsSource="{Binding TriageStages}"
+                    SelectedItem="{Binding SelectedTriageStage}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:TriageStageOption">
+                <TextBlock Text="{Binding Title}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+
           <TextBlock Text="Показать:" VerticalAlignment="Center" Margin="0,0,8,0" />
-          <ComboBox Width="170" Margin="0,0,16,0"
+          <ComboBox Width="160" Margin="0,0,16,0"
                     ItemsSource="{Binding Filters}"
                     SelectedItem="{Binding SelectedFilter}">
             <ComboBox.ItemTemplate>
@@ -32,6 +44,25 @@
               </DataTemplate>
             </ComboBox.ItemTemplate>
           </ComboBox>
+
+          <TextBlock Text="Сортировка:" VerticalAlignment="Center" Margin="0,0,8,0" />
+          <ComboBox Width="170" Margin="0,0,16,0"
+                    ItemsSource="{Binding SortModes}"
+                    SelectedItem="{Binding SelectedSort}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:SortOption">
+                <TextBlock Text="{Binding Title}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+
+          <Button Content="Мягкие кадры" Command="{Binding ShowSoftRejectsCommand}" Margin="0,0,8,0" />
+          <Button Content="Удалить мягкие" Command="{Binding DeleteSoftRejectsCommand}"
+                  IsEnabled="{Binding CanDeleteSoftRejects}" Margin="0,0,8,0" />
+          <Button Content="К оценке" Command="{Binding ShowReadyToRateCommand}" />
+        </WrapPanel>
+
+        <WrapPanel>
           <TextBlock Text="Экспорт:" VerticalAlignment="Center" Margin="0,0,8,0" />
           <ComboBox Width="250" Margin="0,0,12,0"
                     ItemsSource="{Binding ExportModes}"
@@ -51,7 +82,15 @@
             <ComboBoxItem>4 ★</ComboBoxItem>
             <ComboBoxItem>5 ★</ComboBoxItem>
           </ComboBox>
+          <TextBlock Margin="16,0,0,0" VerticalAlignment="Center" Opacity="0.85"
+                     Text="{Binding TriageSummary}" />
         </WrapPanel>
+
+        <DockPanel IsVisible="{Binding IsAnalyzing}">
+          <TextBlock DockPanel.Dock="Left" Width="160" VerticalAlignment="Center"
+                     Text="{Binding AnalysisStatus}" Opacity="0.85" />
+          <ProgressBar Minimum="0" Maximum="100" Height="8" Value="{Binding AnalysisProgress}" />
+        </DockPanel>
       </StackPanel>
     </Border>
 
@@ -75,8 +114,11 @@
                              TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
                   <DockPanel DockPanel.Dock="Bottom">
                     <TextBlock Text="{Binding RatingText}" Foreground="#F5C542" FontSize="12" />
-                    <TextBlock Text="●" Foreground="#6CB6FF" HorizontalAlignment="Right"
-                               IsVisible="{Binding IsSelected}" />
+                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                      <TextBlock Text="{Binding SharpnessBadgeText}" FontSize="11" Opacity="0.85" />
+                      <TextBlock Text="●" Foreground="#6CB6FF"
+                                 IsVisible="{Binding IsSelected}" />
+                    </StackPanel>
                   </DockPanel>
                   <Image Source="{Binding Thumbnail}" Stretch="Uniform" Height="78" />
                 </DockPanel>
@@ -87,26 +129,66 @@
       </DockPanel>
     </Border>
 
-    <Grid RowDefinitions="*,Auto" Margin="12">
-      <Border Background="#111418" CornerRadius="8" ClipToBounds="True">
-        <Image Source="{Binding PreviewImage}" Stretch="Uniform" />
+    <Grid ColumnDefinitions="*,280" Margin="12">
+      <Grid RowDefinitions="*,Auto">
+        <Border Background="#111418" CornerRadius="8" ClipToBounds="True">
+          <Image Source="{Binding PreviewImage}" Stretch="Uniform" />
+        </Border>
+        <DockPanel Grid.Row="1" Margin="0,10,0,0">
+          <StackPanel Orientation="Horizontal" Spacing="8" DockPanel.Dock="Left">
+            <Button Content="←" Command="{Binding PreviousCommand}" IsEnabled="{Binding CanGoPrevious}" />
+            <Button Content="→" Command="{Binding NextCommand}" IsEnabled="{Binding CanGoNext}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" DockPanel.Dock="Right">
+            <Button Classes="star" Content="1★" Command="{Binding RateCommand}" CommandParameter="1" />
+            <Button Classes="star" Content="2★" Command="{Binding RateCommand}" CommandParameter="2" />
+            <Button Classes="star" Content="3★" Command="{Binding RateCommand}" CommandParameter="3" />
+            <Button Classes="star" Content="4★" Command="{Binding RateCommand}" CommandParameter="4" />
+            <Button Classes="star" Content="5★" Command="{Binding RateCommand}" CommandParameter="5" />
+            <Button Content="Сброс" Command="{Binding ClearRatingCommand}" />
+            <Button Content="Отметить" Command="{Binding ToggleSelectedCommand}" />
+            <Button Content="Удалить" Command="{Binding DeleteCurrentCommand}" />
+          </StackPanel>
+          <TextBlock VerticalAlignment="Center" Margin="12,0" Text="{Binding CurrentCaption}" />
+        </DockPanel>
+      </Grid>
+
+      <!-- Помощник качества рядом с ручным рейтингом, не вместо него -->
+      <Border Grid.Column="1" Margin="12,0,0,0" Padding="12" CornerRadius="8" Background="#1B1F24">
+        <StackPanel Spacing="10">
+          <TextBlock Text="Помощник качества" FontWeight="SemiBold" FontSize="15" />
+          <TextBlock Text="Ручной рейтинг 1–5 остаётся главным. Ниже — подсказки по текущему кадру."
+                     TextWrapping="Wrap" Opacity="0.75" FontSize="12" />
+
+          <Border Height="56" Background="#111418" CornerRadius="4" Padding="4,6">
+            <ItemsControl ItemsSource="{Binding CurrentHistogram}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" Spacing="1" HorizontalAlignment="Stretch" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:HistogramBar">
+                  <Border Width="3" VerticalAlignment="Bottom" Background="#8AB4F8"
+                          Height="{Binding Height}" CornerRadius="1" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Border>
+
+          <TextBlock Text="{Binding QualityClipText}" TextWrapping="Wrap" FontSize="12" Opacity="0.9" />
+          <TextBlock Text="{Binding QualitySharpnessText}" TextWrapping="Wrap" FontSize="13" />
+          <Border HorizontalAlignment="Left" Padding="8,2" CornerRadius="4" Background="#2A3038">
+            <TextBlock Text="{Binding QualityBadgeText}" FontSize="12" />
+          </Border>
+          <TextBlock Text="{Binding QualityExifText}" TextWrapping="Wrap" FontSize="12" Opacity="0.9" />
+
+          <Separator Margin="0,4" />
+          <TextBlock Text="Рабочий порядок" FontWeight="SemiBold" />
+          <TextBlock TextWrapping="Wrap" Opacity="0.8" FontSize="12"
+                     Text="1) Предразбор папки&#x0a;2) Просмотр и удаление мягких&#x0a;3) Пересвет и высокий ISO&#x0a;4) Ручная оценка оставшихся&#x0a;5) Экспорт" />
+        </StackPanel>
       </Border>
-      <DockPanel Grid.Row="1" Margin="0,10,0,0">
-        <StackPanel Orientation="Horizontal" Spacing="8" DockPanel.Dock="Left">
-          <Button Content="←" Command="{Binding PreviousCommand}" IsEnabled="{Binding CanGoPrevious}" />
-          <Button Content="→" Command="{Binding NextCommand}" IsEnabled="{Binding CanGoNext}" />
-        </StackPanel>
-        <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" DockPanel.Dock="Right">
-          <Button Classes="star" Content="1★" Command="{Binding RateCommand}" CommandParameter="1" />
-          <Button Classes="star" Content="2★" Command="{Binding RateCommand}" CommandParameter="2" />
-          <Button Classes="star" Content="3★" Command="{Binding RateCommand}" CommandParameter="3" />
-          <Button Classes="star" Content="4★" Command="{Binding RateCommand}" CommandParameter="4" />
-          <Button Classes="star" Content="5★" Command="{Binding RateCommand}" CommandParameter="5" />
-          <Button Content="Сброс" Command="{Binding ClearRatingCommand}" />
-          <Button Content="Отметить" Command="{Binding ToggleSelectedCommand}" />
-        </StackPanel>
-        <TextBlock VerticalAlignment="Center" Margin="12,0" Text="{Binding CurrentCaption}" />
-      </DockPanel>
     </Grid>
   </DockPanel>
 </Window>
