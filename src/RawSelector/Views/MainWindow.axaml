@@ -1,0 +1,112 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:RawSelector.ViewModels"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        mc:Ignorable="d" d:DesignWidth="1280" d:DesignHeight="800"
+        x:Class="RawSelector.Views.MainWindow"
+        x:DataType="vm:MainWindowViewModel"
+        Title="{Binding WindowTitle}"
+        Width="1280" Height="800"
+        MinWidth="960" MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        KeyDown="OnKeyDown">
+
+  <DockPanel>
+    <Border DockPanel.Dock="Top" Padding="12,10" Background="#1B1F24">
+      <StackPanel Spacing="8">
+        <DockPanel>
+          <Button DockPanel.Dock="Left" Content="Открыть папку" Command="{Binding OpenFolderCommand}" />
+          <Button DockPanel.Dock="Right" Content="Экспорт в JPEG" Command="{Binding ExportCommand}" Margin="8,0,0,0" />
+          <TextBlock Margin="12,0" VerticalAlignment="Center"
+                     Text="{Binding FolderPath}" TextTrimming="CharacterEllipsis" Opacity="0.85" />
+        </DockPanel>
+        <WrapPanel>
+          <TextBlock Text="Показать:" VerticalAlignment="Center" Margin="0,0,8,0" />
+          <ComboBox Width="170" Margin="0,0,16,0"
+                    ItemsSource="{Binding Filters}"
+                    SelectedItem="{Binding SelectedFilter}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:FilterOption">
+                <TextBlock Text="{Binding Title}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBlock Text="Экспорт:" VerticalAlignment="Center" Margin="0,0,8,0" />
+          <ComboBox Width="250" Margin="0,0,12,0"
+                    ItemsSource="{Binding ExportModes}"
+                    SelectedItem="{Binding SelectedExportMode}">
+            <ComboBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:ExportModeOption">
+                <TextBlock Text="{Binding Title}" />
+              </DataTemplate>
+            </ComboBox.ItemTemplate>
+          </ComboBox>
+          <TextBlock Text="не ниже" VerticalAlignment="Center" Margin="0,0,8,0" />
+          <ComboBox Width="80" SelectedIndex="3"
+                    SelectionChanged="OnMinRatingChanged">
+            <ComboBoxItem>1 ★</ComboBoxItem>
+            <ComboBoxItem>2 ★</ComboBoxItem>
+            <ComboBoxItem>3 ★</ComboBoxItem>
+            <ComboBoxItem>4 ★</ComboBoxItem>
+            <ComboBoxItem>5 ★</ComboBoxItem>
+          </ComboBox>
+        </WrapPanel>
+      </StackPanel>
+    </Border>
+
+    <Border DockPanel.Dock="Bottom" Padding="12,8" Background="#1B1F24">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Text="{Binding StatusText}" Opacity="0.8" Margin="0,0,0,8" />
+        <ListBox ItemsSource="{Binding VisiblePhotos}"
+                 SelectedItem="{Binding SelectedPhoto}"
+                 Height="132"
+                 Background="Transparent">
+          <ListBox.ItemsPanel>
+            <ItemsPanelTemplate>
+              <VirtualizingStackPanel Orientation="Horizontal" />
+            </ItemsPanelTemplate>
+          </ListBox.ItemsPanel>
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="vm:PhotoItemViewModel">
+              <Border Width="148" Margin="0,0,8,0" Padding="4" CornerRadius="6" Background="#2A3038">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Bottom" Text="{Binding FileName}" FontSize="11"
+                             TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
+                  <DockPanel DockPanel.Dock="Bottom">
+                    <TextBlock Text="{Binding RatingText}" Foreground="#F5C542" FontSize="12" />
+                    <TextBlock Text="●" Foreground="#6CB6FF" HorizontalAlignment="Right"
+                               IsVisible="{Binding IsSelected}" />
+                  </DockPanel>
+                  <Image Source="{Binding Thumbnail}" Stretch="Uniform" Height="78" />
+                </DockPanel>
+              </Border>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </DockPanel>
+    </Border>
+
+    <Grid RowDefinitions="*,Auto" Margin="12">
+      <Border Background="#111418" CornerRadius="8" ClipToBounds="True">
+        <Image Source="{Binding PreviewImage}" Stretch="Uniform" />
+      </Border>
+      <DockPanel Grid.Row="1" Margin="0,10,0,0">
+        <StackPanel Orientation="Horizontal" Spacing="8" DockPanel.Dock="Left">
+          <Button Content="←" Command="{Binding PreviousCommand}" IsEnabled="{Binding CanGoPrevious}" />
+          <Button Content="→" Command="{Binding NextCommand}" IsEnabled="{Binding CanGoNext}" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" DockPanel.Dock="Right">
+          <Button Classes="star" Content="1★" Command="{Binding RateCommand}" CommandParameter="1" />
+          <Button Classes="star" Content="2★" Command="{Binding RateCommand}" CommandParameter="2" />
+          <Button Classes="star" Content="3★" Command="{Binding RateCommand}" CommandParameter="3" />
+          <Button Classes="star" Content="4★" Command="{Binding RateCommand}" CommandParameter="4" />
+          <Button Classes="star" Content="5★" Command="{Binding RateCommand}" CommandParameter="5" />
+          <Button Content="Сброс" Command="{Binding ClearRatingCommand}" />
+          <Button Content="Отметить" Command="{Binding ToggleSelectedCommand}" />
+        </StackPanel>
+        <TextBlock VerticalAlignment="Center" Margin="12,0" Text="{Binding CurrentCaption}" />
+      </DockPanel>
+    </Grid>
+  </DockPanel>
+</Window>

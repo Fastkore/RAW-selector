@@ -1,0 +1,27 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{2150E333-8FDC-42A3-9474-1A3956D46DE8}") = "src", "src", "{5996C903-73CE-461E-A4F5-B9A92B69A6C7}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "RawSelector", "src\RawSelector\RawSelector.csproj", "{5F9B062B-3047-4C9D-83C8-2B79A060567D}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{5F9B062B-3047-4C9D-83C8-2B79A060567D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5F9B062B-3047-4C9D-83C8-2B79A060567D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5F9B062B-3047-4C9D-83C8-2B79A060567D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5F9B062B-3047-4C9D-83C8-2B79A060567D}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(NestedProjects) = preSolution
+		{5F9B062B-3047-4C9D-83C8-2B79A060567D} = {5996C903-73CE-461E-A4F5-B9A92B69A6C7}
+	EndGlobalSection
+EndGlobal
