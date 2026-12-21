@@ -1,0 +1,13 @@
+﻿<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="RawSelector.Controls.ZoomableImageView"
+             ClipToBounds="True"
+             Background="#000000"
+             HorizontalAlignment="Stretch"
+             VerticalAlignment="Stretch">
+  <Grid x:Name="Host" ClipToBounds="True"
+        HorizontalAlignment="Stretch" VerticalAlignment="Stretch">
+    <Image x:Name="ImageElement" Stretch="Uniform"
+           HorizontalAlignment="Center" VerticalAlignment="Center" />
+  </Grid>
+</UserControl>

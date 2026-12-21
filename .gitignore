@@ -6,6 +6,9 @@
 # dotenv files
 .env
 
+# RAW Selector local preview cache next to photo folders
+.raw-selector-cache/
+
 # User-specific files
 *.rsuser
 *.suo

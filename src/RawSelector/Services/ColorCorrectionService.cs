@@ -98,7 +98,7 @@ public static class ColorCorrectionService
         var s = shadows / 100.0;
 
         // Fx по яркости канала: u' = u + s*(1-u)^2 - h*u^2  (с лёгким масштабом)
-        var expr = $"u+({s:0.####})*pow(1-u,2)-({h:0.####})*pow(u,2)";
+        var expr = FormattableString.Invariant($"u+({s:0.####})*pow(1-u,2)-({h:0.####})*pow(u,2)");
         image.Fx(expr, Channels.RGB);
     }
 

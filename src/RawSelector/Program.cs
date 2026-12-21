@@ -141,7 +141,8 @@ internal static class Program
             {
                 var store = new RatingStore();
                 store.Load(folder);
-                store.Set("A.RW2", 4, true);
+                store.Set("A.RW2", 4, true, false);
+                store.Set("B.RW2", 0, false, true);
                 store.SetEdit("A.RW2", new Models.ColorCorrectionSettings
                 {
                     Exposure = 0.5,
@@ -155,9 +156,16 @@ internal static class Program
                 var again = new RatingStore();
                 again.Load(folder);
                 var record = again.Get("A.RW2");
-                if (record.Rating != 4 || !record.Selected || record.Edit is null)
+                if (record.Rating != 4 || !record.Selected || record.Rejected || record.Edit is null)
                 {
                     Console.Error.WriteLine("FAIL: rating/selected/edit missing after reload");
+                    return 1;
+                }
+
+                var rejected = again.Get("B.RW2");
+                if (!rejected.Rejected || rejected.Rating != 0 || rejected.Selected || again.Get("C.RW2").Rejected)
+                {
+                    Console.Error.WriteLine("FAIL: rejected flag mismatch");
                     return 1;
                 }
 

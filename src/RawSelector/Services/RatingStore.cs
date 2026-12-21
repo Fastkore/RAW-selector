@@ -22,11 +22,16 @@ public sealed class RatingStore
     private readonly Dictionary<string, PhotoRatingRecord> _items = new(StringComparer.OrdinalIgnoreCase);
     private string? _folder;
 
+    public RatingStore(string? appDataDirectory = null)
+    {
+        AppDataDirectory = string.IsNullOrWhiteSpace(appDataDirectory)
+            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "RAW-selector")
+            : appDataDirectory;
+    }
+
     public string? Folder => _folder;
 
-    public string AppDataDirectory { get; } = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "RAW-selector");
+    public string AppDataDirectory { get; }
 
     public void Load(string folder)
     {
@@ -56,13 +61,13 @@ public sealed class RatingStore
         return new PhotoRatingRecord();
     }
 
-    public void Set(string fileName, int rating, bool selected)
+    public void Set(string fileName, int rating, bool selected, bool rejected)
     {
         rating = Math.Clamp(rating, 0, 5);
         var existing = _items.TryGetValue(fileName, out var current) ? current : null;
         var edit = existing?.Edit;
 
-        if (rating == 0 && !selected && (edit is null || edit.IsDefault))
+        if (rating == 0 && !selected && !rejected && (edit is null || edit.IsDefault))
         {
             _items.Remove(fileName);
         }
@@ -72,6 +77,7 @@ public sealed class RatingStore
             {
                 Rating = rating,
                 Selected = selected,
+                Rejected = rejected,
                 Edit = edit is null || edit.IsDefault ? null : edit.Clone()
             };
         }
@@ -91,7 +97,7 @@ public sealed class RatingStore
             normalized.Clamp();
         }
 
-        if (existing.Rating == 0 && !existing.Selected && normalized is null)
+        if (existing.Rating == 0 && !existing.Selected && !existing.Rejected && normalized is null)
         {
             _items.Remove(fileName);
         }
@@ -101,6 +107,7 @@ public sealed class RatingStore
             {
                 Rating = existing.Rating,
                 Selected = existing.Selected,
+                Rejected = existing.Rejected,
                 Edit = normalized
             };
         }
@@ -155,6 +162,7 @@ public sealed class RatingStore
     {
         Rating = source.Rating,
         Selected = source.Selected,
+        Rejected = source.Rejected,
         Edit = source.Edit is null || source.Edit.IsDefault ? null : source.Edit.Clone()
     };
 

@@ -23,10 +23,38 @@ public partial class PhotoItemViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(RatingText))]
     [NotifyPropertyChangedFor(nameof(HasRating))]
     [NotifyPropertyChangedFor(nameof(Stars))]
+    [NotifyPropertyChangedFor(nameof(HasStar1))]
+    [NotifyPropertyChangedFor(nameof(HasStar2))]
+    [NotifyPropertyChangedFor(nameof(HasStar3))]
+    [NotifyPropertyChangedFor(nameof(HasStar4))]
+    [NotifyPropertyChangedFor(nameof(HasStar5))]
     private int _rating;
 
     [ObservableProperty]
     private bool _isSelected;
+
+    [ObservableProperty]
+    private bool _isRejected;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSeriesBadge))]
+    private string? _seriesId;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSeriesBadge))]
+    private int _seriesCount;
+
+    [ObservableProperty]
+    private int _seriesIndex;
+
+    [ObservableProperty]
+    private bool _isSeriesCover;
+
+    [ObservableProperty]
+    private bool _isRecommended;
+
+    [ObservableProperty]
+    private DateTime? _dateTaken;
 
     [ObservableProperty]
     private Bitmap? _thumbnail;
@@ -45,13 +73,30 @@ public partial class PhotoItemViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(HighlightClipPercent))]
     [NotifyPropertyChangedFor(nameof(IsAnalyzed))]
     [NotifyPropertyChangedFor(nameof(HistogramBars))]
+    [NotifyPropertyChangedFor(nameof(AutoRating))]
+    [NotifyPropertyChangedFor(nameof(HasAutoRating))]
+    [NotifyPropertyChangedFor(nameof(AutoRatingText))]
     private PhotoQualityMetrics? _quality;
 
     public bool HasRating => Rating > 0;
 
+    public bool HasStar1 => Rating >= 1;
+    public bool HasStar2 => Rating >= 2;
+    public bool HasStar3 => Rating >= 3;
+    public bool HasStar4 => Rating >= 4;
+    public bool HasStar5 => Rating >= 5;
+
+    public bool ShowSeriesBadge => !string.IsNullOrEmpty(SeriesId) && SeriesCount > 1;
+
     public string RatingText => Rating > 0 ? new string('★', Rating) : "—";
 
     public string Stars => RatingText;
+
+    public int AutoRating => Quality?.SuggestedRating ?? 0;
+
+    public bool HasAutoRating => AutoRating > 0;
+
+    public string AutoRatingText => HasAutoRating ? new string('★', AutoRating) : "···";
 
     public bool IsAnalyzed => Quality?.Analyzed == true;
 

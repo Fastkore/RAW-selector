@@ -1,248 +1,483 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:RawSelector.ViewModels"
+        xmlns:ctrl="using:RawSelector.Controls"
+        xmlns:conv="using:Avalonia.Data.Converters"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-        mc:Ignorable="d" d:DesignWidth="1400" d:DesignHeight="860"
+        mc:Ignorable="d" d:DesignWidth="1672" d:DesignHeight="941"
         x:Class="RawSelector.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding WindowTitle}"
-        Width="1400" Height="860"
-        MinWidth="1100" MinHeight="700"
+        x:Name="Root"
+        Width="1690" Height="980"
+        MinWidth="640" MinHeight="480"
+        Background="{StaticResource Rs.Bg.Panel}"
         WindowStartupLocation="CenterScreen"
-        KeyDown="OnKeyDown">
+        KeyDown="OnKeyDown"
+        KeyUp="OnKeyUp"
+        SizeChanged="OnWindowSizeChanged"
+        DragDrop.AllowDrop="True">
 
-  <DockPanel>
-    <Border DockPanel.Dock="Top" Padding="12,10" Background="#1B1F24">
-      <StackPanel Spacing="8">
-        <DockPanel>
-          <Button DockPanel.Dock="Left" Content="Открыть папку" Command="{Binding OpenFolderCommand}" />
-          <Button DockPanel.Dock="Right" Content="Экспорт в JPEG" Command="{Binding ExportCommand}" Margin="8,0,0,0" />
-          <TextBlock Margin="12,0" VerticalAlignment="Center"
-                     Text="{Binding FolderPath}" TextTrimming="CharacterEllipsis" Opacity="0.85" />
-        </DockPanel>
+  <Grid x:Name="RootGrid" RowDefinitions="58,*,152,51">
 
-        <WrapPanel>
-          <TextBlock Text="Этап:" VerticalAlignment="Center" Margin="0,0,8,0" />
-          <ComboBox Width="150" Margin="0,0,16,0"
-                    ItemsSource="{Binding TriageStages}"
-                    SelectedItem="{Binding SelectedTriageStage}">
-            <ComboBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:TriageStageOption">
-                <TextBlock Text="{Binding Title}" />
-              </DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-
-          <TextBlock Text="Показать:" VerticalAlignment="Center" Margin="0,0,8,0" />
-          <ComboBox Width="160" Margin="0,0,16,0"
-                    ItemsSource="{Binding Filters}"
-                    SelectedItem="{Binding SelectedFilter}">
-            <ComboBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:FilterOption">
-                <TextBlock Text="{Binding Title}" />
-              </DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-
-          <TextBlock Text="Сортировка:" VerticalAlignment="Center" Margin="0,0,8,0" />
-          <ComboBox Width="170" Margin="0,0,16,0"
-                    ItemsSource="{Binding SortModes}"
-                    SelectedItem="{Binding SelectedSort}">
-            <ComboBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:SortOption">
-                <TextBlock Text="{Binding Title}" />
-              </DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-
-          <Button Content="Мягкие кадры" Command="{Binding ShowSoftRejectsCommand}" Margin="0,0,8,0" />
-          <Button Content="Удалить мягкие" Command="{Binding DeleteSoftRejectsCommand}"
-                  IsEnabled="{Binding CanDeleteSoftRejects}" Margin="0,0,8,0" />
-          <Button Content="К оценке" Command="{Binding ShowReadyToRateCommand}" />
-        </WrapPanel>
-
-        <WrapPanel>
-          <TextBlock Text="Экспорт:" VerticalAlignment="Center" Margin="0,0,8,0" />
-          <ComboBox Width="250" Margin="0,0,12,0"
-                    ItemsSource="{Binding ExportModes}"
-                    SelectedItem="{Binding SelectedExportMode}">
-            <ComboBox.ItemTemplate>
-              <DataTemplate x:DataType="vm:ExportModeOption">
-                <TextBlock Text="{Binding Title}" />
-              </DataTemplate>
-            </ComboBox.ItemTemplate>
-          </ComboBox>
-          <TextBlock Text="не ниже" VerticalAlignment="Center" Margin="0,0,8,0" />
-          <ComboBox Width="80" SelectedIndex="3"
-                    SelectionChanged="OnMinRatingChanged">
-            <ComboBoxItem>1 ★</ComboBoxItem>
-            <ComboBoxItem>2 ★</ComboBoxItem>
-            <ComboBoxItem>3 ★</ComboBoxItem>
-            <ComboBoxItem>4 ★</ComboBoxItem>
-            <ComboBoxItem>5 ★</ComboBoxItem>
-          </ComboBox>
-          <TextBlock Margin="16,0,0,0" VerticalAlignment="Center" Opacity="0.85"
-                     Text="{Binding TriageSummary}" />
-        </WrapPanel>
-
-        <DockPanel IsVisible="{Binding IsAnalyzing}">
-          <TextBlock DockPanel.Dock="Left" Width="160" VerticalAlignment="Center"
-                     Text="{Binding AnalysisStatus}" Opacity="0.85" />
-          <ProgressBar Minimum="0" Maximum="100" Height="8" Value="{Binding AnalysisProgress}" />
-        </DockPanel>
-      </StackPanel>
-    </Border>
-
-    <Border DockPanel.Dock="Bottom" Padding="12,8" Background="#1B1F24">
+    <!-- HEADER -->
+    <Border x:Name="HeaderBar" Grid.Row="0" Background="{StaticResource Rs.Bg.Panel}"
+            BorderBrush="{StaticResource Rs.Divider}" BorderThickness="0,0,0,1"
+            Padding="30,0,17,0">
       <DockPanel>
-        <TextBlock DockPanel.Dock="Top" Text="{Binding StatusText}" Opacity="0.8" Margin="0,0,0,8" />
-        <ListBox ItemsSource="{Binding VisiblePhotos}"
-                 SelectedItem="{Binding SelectedPhoto}"
-                 Height="132"
-                 Background="Transparent">
-          <ListBox.ItemsPanel>
-            <ItemsPanelTemplate>
-              <VirtualizingStackPanel Orientation="Horizontal" />
-            </ItemsPanelTemplate>
-          </ListBox.ItemsPanel>
-          <ListBox.ItemTemplate>
-            <DataTemplate x:DataType="vm:PhotoItemViewModel">
-              <Border Width="148" Margin="0,0,8,0" Padding="4" CornerRadius="6" Background="#2A3038">
-                <DockPanel>
-                  <TextBlock DockPanel.Dock="Bottom" Text="{Binding FileName}" FontSize="11"
-                             TextTrimming="CharacterEllipsis" Margin="0,4,0,0" />
-                  <DockPanel DockPanel.Dock="Bottom">
-                    <TextBlock Text="{Binding RatingText}" Foreground="#F5C542" FontSize="12" />
-                    <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
-                      <TextBlock Text="{Binding SharpnessBadgeText}" FontSize="11" Opacity="0.85" />
-                      <TextBlock Text="●" Foreground="#6CB6FF"
-                                 IsVisible="{Binding IsSelected}" />
-                    </StackPanel>
-                  </DockPanel>
-                  <Image Source="{Binding Thumbnail}" Stretch="Uniform" Height="78" />
-                </DockPanel>
-              </Border>
-            </DataTemplate>
-          </ListBox.ItemTemplate>
-        </ListBox>
+        <Button DockPanel.Dock="Right" Classes="accent" Command="{Binding ExportCommand}"
+                VerticalAlignment="Center" Width="193" Height="40" Margin="12,0,0,0">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Path Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.6" Fill="Transparent"
+                  Stroke="{StaticResource Rs.Accent.Text}"
+                  Data="M12,3 V15 M7,10 L12,15 L17,10 M4,19 H20" />
+            <TextBlock Text="Экспорт JPEG" VerticalAlignment="Center"
+                       Foreground="{StaticResource Rs.Accent.Text}" />
+          </StackPanel>
+        </Button>
+
+        <Button DockPanel.Dock="Right" Classes="chrome" Height="40" VerticalAlignment="Center"
+                Padding="12,0" Click="OnFilterClick">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Path Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.5" Fill="Transparent"
+                  Stroke="{StaticResource Rs.Text}"
+                  Data="M2,3 H22 L14,12 V20 L10,22 V12 Z" />
+            <TextBlock Text="{Binding FilterTitle}" FontSize="15" VerticalAlignment="Center" />
+            <Path Width="10" Height="6" Stretch="Uniform" Fill="{StaticResource Rs.Text.Secondary}"
+                  Data="M0,0 L10,0 L5,6 Z" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+
+        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+          <Viewbox Width="32" Height="32">
+            <Canvas Width="32" Height="32">
+              <Ellipse Width="28" Height="28" Canvas.Left="2" Canvas.Top="2"
+                       Stroke="{StaticResource Rs.Accent}" StrokeThickness="2" />
+              <Ellipse Width="16" Height="16" Canvas.Left="8" Canvas.Top="8"
+                       Stroke="{StaticResource Rs.Accent}" StrokeThickness="1.5" />
+              <Ellipse Width="6" Height="6" Canvas.Left="13" Canvas.Top="13"
+                       Fill="{StaticResource Rs.Accent}" />
+            </Canvas>
+          </Viewbox>
+          <TextBlock x:Name="BrandText" Text="RAW Selector" FontSize="22" FontWeight="Bold"
+                     VerticalAlignment="Center" />
+
+          <Border Width="1" Height="28" Background="{StaticResource Rs.Divider}" Margin="20,0"
+                  VerticalAlignment="Center" />
+
+          <Button Classes="chrome" Command="{Binding OpenFolderCommand}"
+                  ToolTip.Tip="{Binding FolderPath}"
+                  MinHeight="40" Height="40"
+                  Padding="16,0"
+                  Margin="0"
+                  VerticalAlignment="Center"
+                  VerticalContentAlignment="Center"
+                  HorizontalContentAlignment="Left">
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+              <!-- Квадрат 20×20: иконка на всю высоту строки текста -->
+              <Viewbox Width="20" Height="20" VerticalAlignment="Center" Stretch="Uniform">
+                <Path Width="24" Height="24" Stretch="Uniform" StrokeThickness="1.6" Fill="Transparent"
+                      Stroke="{StaticResource Rs.Text}"
+                      Data="{StaticResource GeoFolder}" />
+              </Viewbox>
+              <TextBlock Text="{Binding FolderDisplayName}" FontSize="15" VerticalAlignment="Center"
+                         MaxWidth="220" TextTrimming="CharacterEllipsis" />
+              <Path Width="10" Height="6" Stretch="Uniform" Fill="{StaticResource Rs.Text.Secondary}"
+                    Data="M0,0 L10,0 L5,6 Z" VerticalAlignment="Center" Margin="2,0,0,0" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+
+        <!-- View modes centered via absolute overlay -->
+        <StackPanel Orientation="Horizontal" Spacing="8"
+                    HorizontalAlignment="Center" VerticalAlignment="Center">
+          <Button x:Name="ModeGrid" Classes="chrome" Width="68" Height="40"
+                  Command="{Binding SetViewModeCommand}" CommandParameter="grid"
+                  ToolTip.Tip="Сетка" Click="OnModeClick">
+            <Path Width="20" Height="20" Stretch="Uniform" StrokeThickness="1.6" Fill="Transparent"
+                  Stroke="{StaticResource Rs.Text}"
+                  Data="M1,1 H9 V9 H1 Z M13,1 H21 V9 H13 Z M1,13 H9 V21 H1 Z M13,13 H21 V21 H13 Z" />
+          </Button>
+          <Button x:Name="ModeSingle" Classes="chrome active" Width="68" Height="40"
+                  Command="{Binding SetViewModeCommand}" CommandParameter="single"
+                  ToolTip.Tip="Один кадр" Click="OnModeClick">
+            <Path Width="18" Height="18" Stretch="Uniform" StrokeThickness="1.6" Fill="Transparent"
+                  Stroke="{StaticResource Rs.Accent}"
+                  Data="M3,3 H21 V21 H3 Z M8,8 H16 V16 H8 Z" />
+          </Button>
+          <Button x:Name="ModeCompare" Classes="chrome" Width="68" Height="40"
+                  Command="{Binding SetViewModeCommand}" CommandParameter="compare"
+                  ToolTip.Tip="Сравнение" Click="OnModeClick">
+            <Path Width="22" Height="16" Stretch="Uniform" StrokeThickness="1.6" Fill="Transparent"
+                  Stroke="{StaticResource Rs.Text}"
+                  Data="M1,1 H9 V15 H1 Z M13,1 H21 V15 H13 Z" />
+          </Button>
+        </StackPanel>
       </DockPanel>
     </Border>
 
-    <Grid ColumnDefinitions="*,300" Margin="12">
-      <Grid RowDefinitions="*,Auto">
-        <Border Background="#111418" CornerRadius="8" ClipToBounds="True">
-          <Image Source="{Binding PreviewImage}" Stretch="Uniform" />
+    <!-- MAIN -->
+    <Grid x:Name="MainGrid" Grid.Row="1" ColumnDefinitions="*,379">
+      <Grid x:Name="LeftColumn" Grid.Column="0">
+        <!-- Пустое поле: каждый элемент сам по центру всей ячейки — без StackPanel/Margin-хаков -->
+        <Grid x:Name="EmptyHost"
+              Background="{StaticResource Rs.Bg.Field}"
+              HorizontalAlignment="Stretch"
+              VerticalAlignment="Stretch"
+              IsVisible="{Binding ShowOpenFolderPrompt}">
+          <StackPanel HorizontalAlignment="Center"
+                      VerticalAlignment="Center"
+                      Spacing="14">
+            <TextBlock Text="Открыть папку"
+                       Classes="sec"
+                       FontSize="16"
+                       HorizontalAlignment="Center"
+                       TextAlignment="Center" />
+            <Button Content="Выбрать…"
+                    Classes="chrome"
+                    Command="{Binding OpenFolderCommand}"
+                    HorizontalAlignment="Center"
+                    MinHeight="40"
+                    Padding="16,8" />
+          </StackPanel>
+        </Grid>
+
+        <!-- Рабочая зона: фото + полоса команд -->
+        <Grid IsVisible="{Binding ShowPhotoWorkspace}" RowDefinitions="*,Auto">
+        <Border x:Name="PhotoField" Background="{StaticResource Rs.Bg.Field}" ClipToBounds="True">
+          <Grid>
+            <!-- SINGLE -->
+            <ctrl:ZoomableImageView x:Name="ZoomView"
+                                   Source="{Binding PreviewImage}"
+                                   IsFit="{Binding IsFitZoom, Mode=TwoWay}"
+                                   IsVisible="{Binding ShowPreviewImage}"
+                                   HorizontalAlignment="Stretch"
+                                   VerticalAlignment="Stretch" />
+
+            <!-- GRID -->
+            <ListBox IsVisible="{Binding IsGridMode}"
+                     ItemsSource="{Binding VisiblePhotos}"
+                     SelectedItem="{Binding SelectedPhoto}"
+                     Background="Transparent" BorderThickness="0"
+                     Padding="12"
+                     HorizontalAlignment="Stretch"
+                     VerticalAlignment="Stretch"
+                     DoubleTapped="OnGridDoubleTapped">
+              <ListBox.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel />
+                </ItemsPanelTemplate>
+              </ListBox.ItemsPanel>
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:PhotoItemViewModel">
+                  <Border Width="200" Height="160" Margin="6" Background="#0C0E10" ClipToBounds="True"
+                          CornerRadius="2">
+                    <Grid>
+                      <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                      <StackPanel Orientation="Horizontal" Spacing="4"
+                                  VerticalAlignment="Bottom" Margin="6" Opacity="0.95">
+                        <TextBlock Text="{Binding RatingText}" Foreground="{StaticResource Rs.Star.On}" FontSize="12"
+                                   IsVisible="{Binding HasRating}" />
+                        <TextBlock Text="{Binding AutoRatingText}" Foreground="{StaticResource Rs.Accent}" FontSize="12"
+                                   IsVisible="{Binding HasAutoRating}" />
+                      </StackPanel>
+                    </Grid>
+                  </Border>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+
+            <!-- COMPARE -->
+            <Grid IsVisible="{Binding IsCompareMode}" ColumnDefinitions="*,1,*" Margin="0">
+              <Border x:Name="CompareLeftFrame" Grid.Column="0" Margin="4" BorderThickness="2" CornerRadius="2"
+                      PointerPressed="OnCompareLeftPressed"
+                      BorderBrush="{StaticResource Rs.Accent}">
+                <Grid>
+                  <Image Source="{Binding CompareLeftImage}" Stretch="Uniform" />
+                  <TextBlock Text="{Binding SelectedPhoto.FileName}" Margin="10,8"
+                             VerticalAlignment="Top" HorizontalAlignment="Left"
+                             Foreground="{StaticResource Rs.Text}" FontSize="13" Opacity="0.9" />
+                </Grid>
+              </Border>
+              <Border Grid.Column="1" Width="1" Background="{StaticResource Rs.Divider}" />
+              <Border x:Name="CompareRightFrame" Grid.Column="2" Margin="4" BorderThickness="2" CornerRadius="2"
+                      PointerPressed="OnCompareRightPressed"
+                      BorderBrush="{StaticResource Rs.Divider}">
+                <Grid>
+                  <Image Source="{Binding ComparePreviewImage}" Stretch="Uniform" />
+                  <TextBlock Text="{Binding ComparePhoto.FileName}" Margin="10,8"
+                             VerticalAlignment="Top" HorizontalAlignment="Left"
+                             Foreground="{StaticResource Rs.Text}" FontSize="13" Opacity="0.9" />
+                </Grid>
+              </Border>
+            </Grid>
+
+            <StackPanel x:Name="LoadingContent"
+                        HorizontalAlignment="Center"
+                        VerticalAlignment="Center"
+                        Spacing="14"
+                        IsVisible="{Binding ShowPreviewLoading}"
+                        IsHitTestVisible="False">
+              <ctrl:LoadingSpinner HorizontalAlignment="Center" />
+              <TextBlock Text="Загрузка…" Foreground="{StaticResource Rs.Text.Secondary}"
+                         FontSize="14" HorizontalAlignment="Center" />
+            </StackPanel>
+          </Grid>
         </Border>
-        <DockPanel Grid.Row="1" Margin="0,10,0,0">
-          <StackPanel Orientation="Horizontal" Spacing="8" DockPanel.Dock="Left">
-            <Button Content="←" Command="{Binding PreviousCommand}" IsEnabled="{Binding CanGoPrevious}" />
-            <Button Content="→" Command="{Binding NextCommand}" IsEnabled="{Binding CanGoNext}" />
-          </StackPanel>
-          <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Right" DockPanel.Dock="Right">
-            <Button Classes="star" Content="1★" Command="{Binding RateCommand}" CommandParameter="1" />
-            <Button Classes="star" Content="2★" Command="{Binding RateCommand}" CommandParameter="2" />
-            <Button Classes="star" Content="3★" Command="{Binding RateCommand}" CommandParameter="3" />
-            <Button Classes="star" Content="4★" Command="{Binding RateCommand}" CommandParameter="4" />
-            <Button Classes="star" Content="5★" Command="{Binding RateCommand}" CommandParameter="5" />
-            <Button Content="Сброс ★" Command="{Binding ClearRatingCommand}" />
-            <Button Content="Отметить" Command="{Binding ToggleSelectedCommand}" />
-            <Button Content="Удалить" Command="{Binding DeleteCurrentCommand}" />
-          </StackPanel>
-          <TextBlock VerticalAlignment="Center" Margin="12,0" Text="{Binding CurrentCaption}" />
-        </DockPanel>
+
+        <Border Grid.Row="1" Height="48" Background="{StaticResource Rs.Bg.Panel}"
+                BorderBrush="{StaticResource Rs.Divider}" BorderThickness="0,1,0,0"
+                Padding="16,0"
+                IsVisible="{Binding ShowCommandBar}">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <Button Classes="icon" FontSize="22" Content="‹"
+                      Command="{Binding PreviousCommand}" IsEnabled="{Binding CanGoPrevious}" />
+              <TextBlock Text="{Binding CurrentCaption}" VerticalAlignment="Center"
+                         FontSize="15" Margin="4,0" MinWidth="72" />
+              <Button Classes="icon" FontSize="22" Content="›"
+                      Command="{Binding NextCommand}" IsEnabled="{Binding CanGoNext}" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4"
+                        HorizontalAlignment="Center" VerticalAlignment="Center">
+              <Button Classes="icon" Command="{Binding ToggleSelectedCommand}" ToolTip.Tip="Флаг (F)">
+                <Path x:Name="FlagGlyph" Width="18" Height="18" Stretch="Uniform" StrokeThickness="1.7"
+                      StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
+                      Data="{StaticResource GeoFlag}" Stroke="{StaticResource Rs.Text}" />
+              </Button>
+
+              <Border Width="1" Height="20" Background="{StaticResource Rs.Divider}" Margin="8,0" />
+
+              <Button x:Name="Star1" Classes="star" Content="★" Tag="1"
+                      Click="OnStarClick" PointerEntered="OnStarEnter" PointerExited="OnStarLeave"
+                      ToolTip.Tip="Ручная оценка" />
+              <Button x:Name="Star2" Classes="star" Content="★" Tag="2"
+                      Click="OnStarClick" PointerEntered="OnStarEnter" PointerExited="OnStarLeave" />
+              <Button x:Name="Star3" Classes="star" Content="★" Tag="3"
+                      Click="OnStarClick" PointerEntered="OnStarEnter" PointerExited="OnStarLeave" />
+              <Button x:Name="Star4" Classes="star" Content="★" Tag="4"
+                      Click="OnStarClick" PointerEntered="OnStarEnter" PointerExited="OnStarLeave" />
+              <Button x:Name="Star5" Classes="star" Content="★" Tag="5"
+                      Click="OnStarClick" PointerEntered="OnStarEnter" PointerExited="OnStarLeave" />
+
+              <Border Width="1" Height="20" Background="{StaticResource Rs.Divider}" Margin="10,0" />
+
+              <TextBlock Text="авто" Classes="sec" FontSize="12" VerticalAlignment="Center" Margin="0,0,4,0"
+                         ToolTip.Tip="Автооценка по резкости (~78%), клиппингу и ISO. Считается при анализе папки, руками не ставится." />
+              <TextBlock x:Name="AutoStar1" Text="★" FontSize="16" VerticalAlignment="Center" Margin="1,0" />
+              <TextBlock x:Name="AutoStar2" Text="★" FontSize="16" VerticalAlignment="Center" Margin="1,0" />
+              <TextBlock x:Name="AutoStar3" Text="★" FontSize="16" VerticalAlignment="Center" Margin="1,0" />
+              <TextBlock x:Name="AutoStar4" Text="★" FontSize="16" VerticalAlignment="Center" Margin="1,0" />
+              <TextBlock x:Name="AutoStar5" Text="★" FontSize="16" VerticalAlignment="Center" Margin="1,0" />
+
+              <Border Width="1" Height="20" Background="{StaticResource Rs.Divider}" Margin="8,0" />
+
+              <Button Classes="icon" Command="{Binding ToggleRejectedCommand}" ToolTip.Tip="Брак (X)">
+                <Path x:Name="RejectGlyph" Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.7"
+                      StrokeLineCap="Round" Data="{StaticResource GeoClose}" Stroke="{StaticResource Rs.Text}" />
+              </Button>
+            </StackPanel>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+              <Button x:Name="HundredBtn" Classes="chrome" Height="32" Padding="10,0"
+                      Command="{Binding SetHundredZoomCommand}" Click="OnZoomClick"
+                      ToolTip.Tip="Масштаб 100%. Колесо — зум, двойной клик — снова вписать в окно.">
+                <TextBlock Text="100%" FontSize="14" />
+              </Button>
+            </StackPanel>
+          </Grid>
+        </Border>
+        </Grid>
       </Grid>
 
-      <ScrollViewer Grid.Column="1" Margin="12,0,0,0" VerticalScrollBarVisibility="Auto">
-        <StackPanel Spacing="12">
-          <!-- Помощник качества рядом с ручным рейтингом, не вместо него -->
-          <Border Padding="12" CornerRadius="8" Background="#1B1F24">
-            <StackPanel Spacing="10">
-              <TextBlock Text="Помощник качества" FontWeight="SemiBold" FontSize="15" />
-              <TextBlock Text="Ручной рейтинг 1–5 остаётся главным. Ниже — подсказки по текущему кадру."
-                         TextWrapping="Wrap" Opacity="0.75" FontSize="12" />
+      <!-- Inspector -->
+      <Border x:Name="InspectorHost" Grid.Column="1" Background="{StaticResource Rs.Bg.Panel}"
+              BorderBrush="{StaticResource Rs.Divider}" BorderThickness="1,0,0,0">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="20,18">
+          <StackPanel>
+            <DockPanel Margin="0,0,0,10">
+              <TextBlock Text="…" DockPanel.Dock="Right" Classes="sec" FontSize="18" />
+              <TextBlock Text="{Binding SelectedFileName}" FontSize="22" FontWeight="Bold"
+                         TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+            <TextBlock Text="{Binding CameraModel}" Classes="sec" Margin="0,0,0,2" />
+            <TextBlock Text="{Binding QualityExifText}" Classes="sec" Margin="0,0,0,14" />
 
-              <Border Height="56" Background="#111418" CornerRadius="4" Padding="4,6">
-                <ItemsControl ItemsSource="{Binding CurrentHistogram}">
-                  <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                      <StackPanel Orientation="Horizontal" Spacing="1" HorizontalAlignment="Stretch" />
-                    </ItemsPanelTemplate>
-                  </ItemsControl.ItemsPanel>
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:HistogramBar">
-                      <Border Width="3" VerticalAlignment="Bottom" Background="#8AB4F8"
-                              Height="{Binding Height}" CornerRadius="1" />
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </Border>
+            <Border Height="88" Background="#0C0E10" BorderBrush="{StaticResource Rs.Divider}"
+                    BorderThickness="1" CornerRadius="2" Padding="4,6" Margin="0,0,0,14">
+              <ItemsControl ItemsSource="{Binding CurrentHistogram}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" Spacing="1" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:HistogramBar">
+                    <Border Width="4" VerticalAlignment="Bottom" Background="#6A9FD8"
+                            Height="{Binding Height}" Opacity="0.85" />
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Border>
 
-              <TextBlock Text="{Binding QualityClipText}" TextWrapping="Wrap" FontSize="12" Opacity="0.9" />
-              <TextBlock Text="{Binding QualitySharpnessText}" TextWrapping="Wrap" FontSize="13" />
-              <Border HorizontalAlignment="Left" Padding="8,2" CornerRadius="4" Background="#2A3038">
-                <TextBlock Text="{Binding QualityBadgeText}" FontSize="12" />
-              </Border>
-              <TextBlock Text="{Binding QualityExifText}" TextWrapping="Wrap" FontSize="12" Opacity="0.9" />
-            </StackPanel>
-          </Border>
-
-          <!-- Базовая цветокоррекция после отбора -->
-          <Border Padding="12" CornerRadius="8" Background="#1B1F24">
-            <StackPanel Spacing="6">
-              <DockPanel>
-                <Button DockPanel.Dock="Right" Content="Сброс"
-                        Command="{Binding ResetEditCommand}"
-                        IsEnabled="{Binding HasActiveEdit}" />
-                <TextBlock Text="Коррекция" FontWeight="SemiBold" FontSize="15"
-                           VerticalAlignment="Center" />
+            <Button Classes="icon" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                    Command="{Binding ToggleQualityCommand}" Padding="0,6" Margin="0,0,0,4">
+              <TextBlock Text="Качество" Classes="section" />
+            </Button>
+            <StackPanel IsVisible="{Binding IsQualityExpanded}" Margin="0,0,0,8">
+              <DockPanel Height="32">
+                <TextBlock Text="{Binding SharpnessStatus}" DockPanel.Dock="Right" Classes="sec" VerticalAlignment="Center" />
+                <TextBlock Text="✓  Резкость" FontSize="15" VerticalAlignment="Center"
+                           Foreground="{StaticResource Rs.Text}" />
               </DockPanel>
-              <TextBlock Text="Превью и экспорт JPEG с этими настройками. На кадр."
-                         TextWrapping="Wrap" Opacity="0.75" FontSize="11" Margin="0,0,0,4" />
-
-              <TextBlock Text="Экспозиция" FontSize="11" Opacity="0.85" />
-              <Slider Minimum="-2" Maximum="2" TickFrequency="0.1"
-                      SmallChange="0.05" LargeChange="0.25"
-                      Value="{Binding EditExposure}" />
-
-              <TextBlock Text="Контраст" FontSize="11" Opacity="0.85" />
-              <Slider Minimum="-100" Maximum="100" Value="{Binding EditContrast}" />
-
-              <TextBlock Text="Света" FontSize="11" Opacity="0.85" />
-              <Slider Minimum="-100" Maximum="100" Value="{Binding EditHighlights}" />
-
-              <TextBlock Text="Тени" FontSize="11" Opacity="0.85" />
-              <Slider Minimum="-100" Maximum="100" Value="{Binding EditShadows}" />
-
-              <TextBlock Text="Температура" FontSize="11" Opacity="0.85" />
-              <Slider Minimum="-100" Maximum="100" Value="{Binding EditTemperature}" />
-
-              <TextBlock Text="Оттенок" FontSize="11" Opacity="0.85" />
-              <Slider Minimum="-100" Maximum="100" Value="{Binding EditTint}" />
-
-              <TextBlock Text="Насыщенность" FontSize="11" Opacity="0.85" />
-              <Slider Minimum="-100" Maximum="100" Value="{Binding EditSaturation}" />
-
-              <TextBlock Text="Вибрация" FontSize="11" Opacity="0.85" />
-              <Slider Minimum="-100" Maximum="100" Value="{Binding EditVibrance}" />
-
-              <TextBlock Text="Резкость" FontSize="11" Opacity="0.85" />
-              <Slider Minimum="0" Maximum="100" Value="{Binding EditSharpen}" />
-
-              <TextBlock Text="Шумодав" FontSize="11" Opacity="0.85" />
-              <Slider Minimum="0" Maximum="100" Value="{Binding EditDenoise}" />
+              <DockPanel Height="32">
+                <TextBlock Text="{Binding ClipStatus}" DockPanel.Dock="Right" Classes="sec" VerticalAlignment="Center" />
+                <TextBlock Text="✓  Пересветы" FontSize="15" VerticalAlignment="Center" />
+              </DockPanel>
+              <DockPanel Height="32">
+                <TextBlock Text="{Binding NoiseStatus}" DockPanel.Dock="Right" Classes="sec" VerticalAlignment="Center" />
+                <TextBlock Text="✓  Шум" FontSize="15" VerticalAlignment="Center" />
+              </DockPanel>
+              <Button Classes="icon" HorizontalContentAlignment="Left" VerticalContentAlignment="Center"
+                      Padding="0,6" Command="{Binding CheckFocusCommand}">
+                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                  <Path Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.6" StrokeLineCap="Round"
+                        VerticalAlignment="Center"
+                        Data="{StaticResource GeoTarget}" Stroke="{StaticResource Rs.Accent}" />
+                  <TextBlock Text="Проверить фокус 100%" Foreground="{StaticResource Rs.Accent}" FontSize="14"
+                             VerticalAlignment="Center" Margin="0,2,0,0" />
+                </StackPanel>
+              </Button>
             </StackPanel>
-          </Border>
 
-          <Border Padding="12" CornerRadius="8" Background="#1B1F24">
-            <StackPanel Spacing="6">
-              <TextBlock Text="Рабочий порядок" FontWeight="SemiBold" />
-              <TextBlock TextWrapping="Wrap" Opacity="0.8" FontSize="12"
-                         Text="1) Предразбор&#x0a;2) Мягкие / пересвет / ISO&#x0a;3) Оценка 1–5&#x0a;4) Коррекция&#x0a;5) Экспорт JPEG" />
+            <Border Height="1" Background="{StaticResource Rs.Divider}" Margin="0,4,0,8" />
+
+            <DockPanel Margin="0,0,0,6">
+              <Button DockPanel.Dock="Right" Classes="icon" Content="↺" FontSize="16"
+                      Command="{Binding ResetEditCommand}" IsEnabled="{Binding HasActiveEdit}"
+                      ToolTip.Tip="Сброс" />
+              <Button Classes="icon" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                      Command="{Binding ToggleCorrectionCommand}" Padding="0,4">
+                <TextBlock Text="Коррекция" Classes="section" />
+              </Button>
+            </DockPanel>
+
+            <StackPanel IsVisible="{Binding IsCorrectionExpanded}" Spacing="2" Margin="0,0,0,8">
+              <Grid ColumnDefinitions="90,*,52" Height="32">
+                <TextBlock Text="Экспозиция" Classes="sec" VerticalAlignment="Center" FontSize="14" />
+                <Slider Grid.Column="1" Classes="rs" Minimum="-2" Maximum="2" SmallChange="0.05"
+                        Value="{Binding EditExposure}" VerticalAlignment="Center" Margin="8,0" />
+                <TextBlock Grid.Column="2" Text="{Binding ExposureValueText}" Classes="sec"
+                           HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="14" />
+              </Grid>
+              <Grid ColumnDefinitions="90,*,52" Height="32">
+                <TextBlock Text="Контраст" Classes="sec" VerticalAlignment="Center" FontSize="14" />
+                <Slider Grid.Column="1" Classes="rs" Minimum="-100" Maximum="100"
+                        Value="{Binding EditContrast}" VerticalAlignment="Center" Margin="8,0" />
+                <TextBlock Grid.Column="2" Text="{Binding ContrastValueText}" Classes="sec"
+                           HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="14" />
+              </Grid>
+              <Grid ColumnDefinitions="90,*,52" Height="32">
+                <TextBlock Text="Света" Classes="sec" VerticalAlignment="Center" FontSize="14" />
+                <Slider Grid.Column="1" Classes="rs" Minimum="-100" Maximum="100"
+                        Value="{Binding EditHighlights}" VerticalAlignment="Center" Margin="8,0" />
+                <TextBlock Grid.Column="2" Text="{Binding HighlightsValueText}" Classes="sec"
+                           HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="14" />
+              </Grid>
+              <Grid ColumnDefinitions="90,*,52" Height="32">
+                <TextBlock Text="Тени" Classes="sec" VerticalAlignment="Center" FontSize="14" />
+                <Slider Grid.Column="1" Classes="rs" Minimum="-100" Maximum="100"
+                        Value="{Binding EditShadows}" VerticalAlignment="Center" Margin="8,0" />
+                <TextBlock Grid.Column="2" Text="{Binding ShadowsValueText}" Classes="sec"
+                           HorizontalAlignment="Right" VerticalAlignment="Center" FontSize="14" />
+              </Grid>
             </StackPanel>
-          </Border>
-        </StackPanel>
-      </ScrollViewer>
+
+            <Border Height="1" Background="{StaticResource Rs.Divider}" Margin="0,4,0,8" />
+
+            <Button Classes="icon" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                    Command="{Binding ToggleColorCommand}" Padding="0,8">
+              <TextBlock Text="Цвет  ›" Classes="section" />
+            </Button>
+            <StackPanel IsVisible="{Binding IsColorExpanded}" Spacing="2">
+              <Grid ColumnDefinitions="90,*" Height="32">
+                <TextBlock Text="Температура" Classes="sec" VerticalAlignment="Center" FontSize="14" />
+                <Slider Grid.Column="1" Classes="rs" Minimum="-100" Maximum="100"
+                        Value="{Binding EditTemperature}" VerticalAlignment="Center" Margin="8,0" />
+              </Grid>
+              <Grid ColumnDefinitions="90,*" Height="32">
+                <TextBlock Text="Оттенок" Classes="sec" VerticalAlignment="Center" FontSize="14" />
+                <Slider Grid.Column="1" Classes="rs" Minimum="-100" Maximum="100"
+                        Value="{Binding EditTint}" VerticalAlignment="Center" Margin="8,0" />
+              </Grid>
+              <Grid ColumnDefinitions="90,*" Height="32">
+                <TextBlock Text="Насыщенность" Classes="sec" VerticalAlignment="Center" FontSize="14" />
+                <Slider Grid.Column="1" Classes="rs" Minimum="-100" Maximum="100"
+                        Value="{Binding EditSaturation}" VerticalAlignment="Center" Margin="8,0" />
+              </Grid>
+            </StackPanel>
+          </StackPanel>
+        </ScrollViewer>
+      </Border>
     </Grid>
-  </DockPanel>
+
+    <!-- FILMSTRIP -->
+    <Border x:Name="FilmstripHost" Grid.Row="2" Background="{StaticResource Rs.Bg.Panel}"
+            BorderBrush="{StaticResource Rs.Divider}" BorderThickness="0,1,0,0"
+            Padding="14,20,14,8">
+      <ListBox x:Name="Filmstrip"
+               Classes="filmstrip"
+               ItemsSource="{Binding VisiblePhotos}"
+               SelectedItem="{Binding SelectedPhoto}"
+               ScrollViewer.HorizontalScrollBarVisibility="Auto"
+               ScrollViewer.VerticalScrollBarVisibility="Disabled"
+               PointerWheelChanged="OnFilmstripWheel">
+        <ListBox.ItemsPanel>
+          <ItemsPanelTemplate>
+            <VirtualizingStackPanel Orientation="Horizontal" />
+          </ItemsPanelTemplate>
+        </ListBox.ItemsPanel>
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="vm:PhotoItemViewModel">
+            <StackPanel Width="128" Spacing="4">
+              <Border Width="128" Height="96" Background="#0C0E10" ClipToBounds="True">
+                <Grid>
+                  <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                  <Border IsVisible="{Binding ShowSeriesBadge}" HorizontalAlignment="Left" VerticalAlignment="Top"
+                          Margin="4" Padding="4,1" Background="#141618" CornerRadius="3"
+                          PointerPressed="OnSeriesBadgePressed">
+                    <TextBlock Text="{Binding SeriesCount}" FontSize="11" Foreground="{StaticResource Rs.Text}" />
+                  </Border>
+                </Grid>
+              </Border>
+              <StackPanel Orientation="Horizontal" Spacing="6" Height="16">
+                <TextBlock Text="{Binding RatingText}" Foreground="{StaticResource Rs.Star.On}"
+                           FontSize="11" IsVisible="{Binding HasRating}" />
+                <TextBlock Text="{Binding AutoRatingText}" Foreground="{StaticResource Rs.Accent}"
+                           FontSize="11" Opacity="0.75" IsVisible="{Binding HasAutoRating}"
+                           ToolTip.Tip="Автооценка качества" />
+              </StackPanel>
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Border>
+
+    <!-- STATUS -->
+    <Border x:Name="StatusBar" Grid.Row="3" Background="{StaticResource Rs.Bg.Panel}"
+            BorderBrush="{StaticResource Rs.Divider}" BorderThickness="0,1,0,0"
+            Padding="20,0">
+      <Grid ColumnDefinitions="Auto,*,Auto" VerticalAlignment="Center">
+        <TextBlock Text="{Binding AnalysisLabel}" Classes="sec" VerticalAlignment="Center" />
+        <ProgressBar Grid.Column="1" Height="5" Margin="16,0"
+                     Minimum="0" Maximum="100" Value="{Binding AnalysisProgress}"
+                     IsVisible="{Binding ShowAnalysisProgress}"
+                     Foreground="{StaticResource Rs.Accent}" Background="{StaticResource Rs.Divider}" />
+        <TextBlock Grid.Column="2" Text="{Binding FlaggedCountText}" Classes="sec"
+                   VerticalAlignment="Center" />
+      </Grid>
+    </Border>
+  </Grid>
 </Window>

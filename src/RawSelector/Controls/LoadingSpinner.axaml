@@ -1,0 +1,20 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="RawSelector.Controls.LoadingSpinner"
+             Width="48" Height="48"
+             HorizontalAlignment="Center"
+             VerticalAlignment="Center">
+  <Grid x:Name="Root" Width="48" Height="48">
+    <!-- Фоновое кольцо (как трек в Win11) -->
+    <Ellipse Width="36" Height="36"
+             Stroke="#33FFFFFF" StrokeThickness="3"
+             Fill="Transparent"
+             HorizontalAlignment="Center" VerticalAlignment="Center" />
+    <!-- Крутится только Path с короткой дугой (~1/4 окружности) -->
+    <Canvas x:Name="SpinCanvas" Width="48" Height="48" RenderTransformOrigin="50%,50%">
+      <Path Stroke="#A0F5C3" StrokeThickness="3" StrokeLineCap="Round"
+            Fill="Transparent"
+            Data="M 39.5,24 A 15.5,15.5 0 0 1 24,39.5" />
+    </Canvas>
+  </Grid>
+</UserControl>

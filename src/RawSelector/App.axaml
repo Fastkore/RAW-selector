@@ -2,13 +2,131 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="RawSelector.App"
              RequestedThemeVariant="Dark">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://RawSelector/Themes/AppTheme.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
   <Application.Styles>
     <FluentTheme />
-    <Style Selector="Button.star">
+
+    <Style Selector="Window">
+      <Setter Property="Background" Value="{StaticResource Rs.Bg.Panel}" />
+      <Setter Property="FontFamily" Value="Inter, Segoe UI, sans-serif" />
+      <Setter Property="Foreground" Value="{StaticResource Rs.Text}" />
+    </Style>
+
+    <Style Selector="Button.chrome">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Padding" Value="14,0" />
+      <Setter Property="MinHeight" Value="40" />
+      <Setter Property="Foreground" Value="{StaticResource Rs.Text}" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+      <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.chrome:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource Rs.Bg.Hover}" />
+    </Style>
+    <Style Selector="Button.chrome.active">
+      <Setter Property="BorderBrush" Value="{StaticResource Rs.Accent}" />
+      <Setter Property="Foreground" Value="{StaticResource Rs.Accent}" />
+    </Style>
+
+    <Style Selector="Button.accent">
+      <Setter Property="Background" Value="{StaticResource Rs.Accent}" />
+      <Setter Property="Foreground" Value="{StaticResource Rs.Accent.Text}" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="Padding" Value="16,8" />
+      <Setter Property="FontSize" Value="15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="MinHeight" Value="40" />
+      <Setter Property="MinWidth" Value="160" />
+    </Style>
+    <Style Selector="Button.accent:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#B8F9D4" />
+      <Setter Property="Foreground" Value="{StaticResource Rs.Accent.Text}" />
+    </Style>
+
+    <Style Selector="Button.icon">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="8" />
+      <Setter Property="Foreground" Value="{StaticResource Rs.Text}" />
       <Setter Property="MinWidth" Value="36" />
-      <Setter Property="MinHeight" Value="32" />
+      <Setter Property="MinHeight" Value="36" />
+    </Style>
+    <Style Selector="Button.icon:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="{StaticResource Rs.Bg.Hover}" />
+    </Style>
+    <Style Selector="Button.icon:disabled">
+      <Setter Property="Opacity" Value="0.35" />
+    </Style>
+
+    <Style Selector="Button.star">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="4" />
+      <Setter Property="MinWidth" Value="28" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="FontSize" Value="20" />
+      <Setter Property="Foreground" Value="{StaticResource Rs.Star.Off}" />
+    </Style>
+    <Style Selector="Button.star.on">
+      <Setter Property="Foreground" Value="{StaticResource Rs.Star.On}" />
+    </Style>
+    <Style Selector="Button.star:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Foreground" Value="{StaticResource Rs.Star.On}" />
+    </Style>
+
+    <Style Selector="Slider.rs /template/ Thumb">
+      <Setter Property="Width" Value="12" />
+      <Setter Property="Height" Value="12" />
+      <Setter Property="Background" Value="White" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Ellipse Width="12" Height="12" Fill="White" />
+        </ControlTemplate>
+      </Setter>
+    </Style>
+
+    <Style Selector="TextBlock.sec">
+      <Setter Property="Foreground" Value="{StaticResource Rs.Text.Secondary}" />
+      <Setter Property="FontSize" Value="15" />
+    </Style>
+
+    <Style Selector="TextBlock.section">
       <Setter Property="FontSize" Value="18" />
-      <Setter Property="Padding" Value="4,2" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="Foreground" Value="{StaticResource Rs.Text}" />
+    </Style>
+
+    <Style Selector="ListBox.filmstrip">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Padding" Value="0" />
+    </Style>
+    <Style Selector="ListBox.filmstrip ListBoxItem">
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Margin" Value="0,0,10,0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="3" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="CornerRadius" Value="2" />
+    </Style>
+    <Style Selector="ListBox.filmstrip ListBoxItem:selected">
+      <Setter Property="BorderBrush" Value="{StaticResource Rs.Accent}" />
+      <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="ListBox.filmstrip ListBoxItem:pointerover">
+      <Setter Property="Background" Value="Transparent" />
     </Style>
   </Application.Styles>
 </Application>

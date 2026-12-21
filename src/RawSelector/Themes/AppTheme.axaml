@@ -1,0 +1,25 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <SolidColorBrush x:Key="Rs.Bg.Panel" Color="#141618" />
+  <SolidColorBrush x:Key="Rs.Bg.Field" Color="#000000" />
+  <SolidColorBrush x:Key="Rs.Bg.Hover" Color="#24282B" />
+  <SolidColorBrush x:Key="Rs.Divider" Color="#414447" />
+  <SolidColorBrush x:Key="Rs.Star.Off" Color="#55595C" />
+  <SolidColorBrush x:Key="Rs.Star.On" Color="#FFC568" />
+  <SolidColorBrush x:Key="Rs.Text" Color="#F5F6F7" />
+  <SolidColorBrush x:Key="Rs.Text.Secondary" Color="#BCC0C4" />
+  <SolidColorBrush x:Key="Rs.Accent" Color="#A0F5C3" />
+  <SolidColorBrush x:Key="Rs.Accent.Text" Color="#101714" />
+  <SolidColorBrush x:Key="Rs.Warn" Color="#F5B858" />
+  <SolidColorBrush x:Key="Rs.Error" Color="#F48181" />
+
+  <StreamGeometry x:Key="GeoAperture">M16,1.4 A14.6,14.6 0 1 1 15.98,1.4 Z M16,8.2 L22.7,12.1 L22.7,19.9 L16,23.8 L9.3,19.9 L9.3,12.1 Z</StreamGeometry>
+  <StreamGeometry x:Key="GeoStar">M12,1.7 L14.8,8 L21.5,8.7 L16.4,13.3 L18,20 L12,16.4 L6,20 L7.6,13.3 L2.5,8.7 L9.2,8 Z</StreamGeometry>
+  <!-- Папка на весь квадрат 24×24 (без «сплюснутого» верха) -->
+  <StreamGeometry x:Key="GeoFolder">M1,7 L1,21 Q1,23 3,23 L21,23 Q23,23 23,21 L23,10 Q23,8 21,8 L12,8 L10,3 L4,3 Q1,3 1,6 Z</StreamGeometry>
+  <StreamGeometry x:Key="GeoFlag">M6.5,3.5 V20.5 M6.5,4.5 H16.2 L13.2,8.2 L16.2,12 H6.5</StreamGeometry>
+  <StreamGeometry x:Key="GeoClose">M7,7 L17,17 M17,7 L7,17</StreamGeometry>
+  <StreamGeometry x:Key="GeoTarget">M12,4.2 A7.2,7.2 0 1 1 11.9,4.2 M12,2.2 V6 M12,18 V21.8 M2.2,12 H6 M18,12 H21.8</StreamGeometry>
+  <StreamGeometry x:Key="GeoLeft">M14.5,6 L8.5,12 L14.5,18</StreamGeometry>
+  <StreamGeometry x:Key="GeoRight">M9.5,6 L15.5,12 L9.5,18</StreamGeometry>
+</ResourceDictionary>

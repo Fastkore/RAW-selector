@@ -1,3 +1,4 @@
+using System.Globalization;
 using ImageMagick;
 using RawSelector.Models;
 
@@ -33,8 +34,9 @@ public static class QualityAnalyzer
     private static PhotoQualityMetrics AnalyzeImage(MagickImage image)
     {
         image.AutoOrient();
-        var (iso, exposure, aperture, focal) = ReadExif(image);
+        var exif = ReadExif(image);
         ResizeForAnalysis(image);
+        var (red, green, blue) = SampleRgb(image);
 
         using var gray = image.Clone();
         gray.ColorSpace = ColorSpace.Gray;
@@ -92,12 +94,32 @@ public static class QualityAnalyzer
             LuminanceHistogram = histogram,
             HighlightClipPercent = total == 0 ? 0 : 100.0 * highlight / total,
             ShadowClipPercent = total == 0 ? 0 : 100.0 * shadow / total,
-            Iso = iso,
-            ExposureSeconds = exposure,
-            Aperture = aperture,
-            FocalLengthMm = focal,
+            Iso = exif.Iso,
+            ExposureSeconds = exif.Exposure,
+            Aperture = exif.Aperture,
+            FocalLengthMm = exif.Focal,
+            CameraMake = exif.Make,
+            CameraModel = exif.Model,
+            CameraId = exif.CameraId,
+            DateTaken = exif.DateTaken,
+            RedHistogram = red,
+            GreenHistogram = green,
+            BlueHistogram = blue,
             Analyzed = true
         };
+    }
+
+    public static RgbHistogram HistogramFromJpeg(byte[] jpeg)
+    {
+        using var image = new MagickImage(jpeg);
+        image.AutoOrient();
+        if (image.Width > 256 || image.Height > 256)
+        {
+            image.Resize(new MagickGeometry(256, 256) { Greater = true });
+        }
+
+        var (red, green, blue) = SampleRgb(image);
+        return new RgbHistogram(red, green, blue);
     }
 
     private static void ResizeForAnalysis(MagickImage image)
@@ -152,14 +174,24 @@ public static class QualityAnalyzer
         return Math.Max(0, (sumSq / count) - (mean * mean)) * 1_000_000.0;
     }
 
-    private static (int? Iso, double? Exposure, double? Aperture, double? Focal) ReadExif(IMagickImage image)
+    private readonly record struct ExifInfo(
+        int? Iso,
+        double? Exposure,
+        double? Aperture,
+        double? Focal,
+        string? Make,
+        string? Model,
+        string? CameraId,
+        DateTime? DateTaken);
+
+    private static ExifInfo ReadExif(IMagickImage image)
     {
         try
         {
             var profile = image.GetExifProfile();
             if (profile is null)
             {
-                return (null, null, null, null);
+                return default;
             }
 
             int? iso = ReadIso(profile);
@@ -175,12 +207,159 @@ public static class QualityAnalyzer
             }
 
             double? focal = ReadRational(profile, ExifTag.FocalLength);
-            return (iso, exposure, aperture, focal);
+            var make = ReadText(profile, ExifTag.Make);
+            var model = ReadText(profile, ExifTag.Model);
+            return new ExifInfo(iso, exposure, aperture, focal, make, model, ReadCameraId(profile, make, model), ReadDate(profile));
         }
         catch
         {
-            return (null, null, null, null);
+            return default;
         }
+    }
+
+    private static (double[] Red, double[] Green, double[] Blue) SampleRgb(MagickImage image)
+    {
+        var bins = PhotoQualityMetrics.HistogramBins;
+        var red = new double[bins];
+        var green = new double[bins];
+        var blue = new double[bins];
+        long total = 0;
+        var channels = (int)image.ChannelCount;
+        var greenChannel = channels > 1 ? 1 : 0;
+        var blueChannel = channels > 2 ? 2 : 0;
+
+        using var pixels = image.GetPixels();
+        var width = (int)image.Width;
+        var height = (int)image.Height;
+        for (var y = 0; y < height; y++)
+        {
+            for (var x = 0; x < width; x++)
+            {
+                var pixel = pixels.GetPixel(x, y);
+                AddBin(red, pixel.GetChannel(0u) / 255.0);
+                AddBin(green, pixel.GetChannel((uint)greenChannel) / 255.0);
+                AddBin(blue, pixel.GetChannel((uint)blueChannel) / 255.0);
+                total++;
+            }
+        }
+
+        if (total > 0)
+        {
+            Normalize(red, total);
+            Normalize(green, total);
+            Normalize(blue, total);
+        }
+
+        return (red, green, blue);
+    }
+
+    private static void AddBin(double[] histogram, double value)
+    {
+        var lum = Math.Clamp(value, 0, 0.999999);
+        histogram[(int)(lum * histogram.Length)]++;
+    }
+
+    private static void Normalize(double[] histogram, long total)
+    {
+        for (var i = 0; i < histogram.Length; i++)
+        {
+            histogram[i] /= total;
+        }
+    }
+
+    private static string? ReadText(IExifProfile profile, ExifTag<string> tag)
+    {
+        try
+        {
+            var text = profile.GetValue(tag)?.Value?.Trim();
+            return string.IsNullOrEmpty(text) ? null : text;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static string? ReadCameraId(IExifProfile profile, string? make, string? model)
+    {
+        try
+        {
+            foreach (var value in profile.Values)
+            {
+                var name = value.Tag.ToString();
+                if (!name.Contains("Serial", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var text = value.GetValue()?.ToString()?.Trim();
+                if (!string.IsNullOrWhiteSpace(text) && text != "0")
+                {
+                    return text;
+                }
+            }
+        }
+        catch
+        {
+            // Серийный номер необязателен.
+        }
+
+        if (string.IsNullOrWhiteSpace(make) && string.IsNullOrWhiteSpace(model))
+        {
+            return null;
+        }
+
+        return $"{make}|{model}".Trim('|');
+    }
+
+    private static DateTime? ReadDate(IExifProfile profile)
+    {
+        var text = ReadText(profile, ExifTag.DateTimeOriginal) ?? ReadText(profile, ExifTag.DateTime);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return null;
+        }
+
+        if (!DateTime.TryParseExact(text, "yyyy:MM:dd HH:mm:ss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dt))
+        {
+            return null;
+        }
+
+        var sub = FindText(profile, "SubsecTimeOriginal");
+        if (int.TryParse(sub, NumberStyles.Integer, CultureInfo.InvariantCulture, out var fraction))
+        {
+            while (fraction > 999)
+            {
+                fraction /= 10;
+            }
+
+            dt = dt.AddMilliseconds(fraction);
+        }
+
+        return dt;
+    }
+
+    private static string? FindText(IExifProfile profile, string tagName)
+    {
+        try
+        {
+            foreach (var value in profile.Values)
+            {
+                if (!value.Tag.ToString().Equals(tagName, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var text = value.GetValue()?.ToString()?.Trim();
+                return string.IsNullOrEmpty(text) ? null : text;
+            }
+        }
+        catch
+        {
+            return null;
+        }
+
+        return null;
     }
 
     private static int? ReadIso(IExifProfile profile)
