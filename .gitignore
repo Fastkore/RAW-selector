@@ -187,6 +187,10 @@ DocProject/Help/html
 
 # Click-Once directory
 publish/
+dist/
+installer/assets/*-preview.png
+installer/assets/icon-*.png
+installer/assets/*-source.jpg
 
 # Publish Web Output
 *.[Pp]ublish.xml

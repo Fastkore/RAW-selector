@@ -9,13 +9,13 @@ namespace RawSelector.Services;
 /// </summary>
 public static class QualityAnalyzer
 {
-    private const int AnalysisMaxEdge = 640;
+    private const int AnalysisMaxEdge = 1280;
     private const double HighlightThreshold = 250.0 / 255.0;
     private const double ShadowThreshold = 8.0 / 255.0;
 
     public static PhotoQualityMetrics Analyze(string rawPath)
     {
-        var jpeg = RawPreviewExtractor.TryExtractLargestJpeg(rawPath);
+        var jpeg = EmbeddedJpegStore.GetOrExtract(rawPath);
         if (jpeg is null || jpeg.Length == 0)
         {
             using var image = new MagickImage(rawPath);
@@ -37,63 +37,63 @@ public static class QualityAnalyzer
         var exif = ReadExif(image);
         ResizeForAnalysis(image);
         var (red, green, blue) = SampleRgb(image);
-
-        using var gray = image.Clone();
-        gray.ColorSpace = ColorSpace.Gray;
-        gray.ColorType = ColorType.Grayscale;
+        var luma = ReadLuma(image);
+        var width = (int)image.Width;
+        var height = (int)image.Height;
 
         var histogram = new double[PhotoQualityMetrics.HistogramBins];
         long highlight = 0;
         long shadow = 0;
-        long total = 0;
-        double sharpness = 0;
-
-        using (var pixels = gray.GetPixels())
+        long total = luma.Length;
+        var sorted = new float[luma.Length];
+        for (var i = 0; i < luma.Length; i++)
         {
-            var width = (int)gray.Width;
-            var height = (int)gray.Height;
-            var values = new float[width * height];
-
-            for (var y = 0; y < height; y++)
+            var lum = luma[i];
+            sorted[i] = lum;
+            var bin = Math.Clamp((int)(lum * PhotoQualityMetrics.HistogramBins), 0, PhotoQualityMetrics.HistogramBins - 1);
+            histogram[bin]++;
+            if (lum >= HighlightThreshold)
             {
-                for (var x = 0; x < width; x++)
-                {
-                    var pixel = pixels.GetPixel(x, y);
-                    var lum = pixel.GetChannel(0) / 255f;
-                    values[y * width + x] = lum;
-                    var bin = Math.Clamp((int)(lum * PhotoQualityMetrics.HistogramBins), 0, PhotoQualityMetrics.HistogramBins - 1);
-                    histogram[bin]++;
-                    if (lum >= HighlightThreshold)
-                    {
-                        highlight++;
-                    }
-
-                    if (lum <= ShadowThreshold)
-                    {
-                        shadow++;
-                    }
-
-                    total++;
-                }
+                highlight++;
             }
 
-            if (total > 0)
+            if (lum <= ShadowThreshold)
             {
-                for (var i = 0; i < histogram.Length; i++)
-                {
-                    histogram[i] /= total;
-                }
+                shadow++;
             }
-
-            sharpness = LaplacianVariance(values, width, height);
         }
 
-        return new PhotoQualityMetrics
+        if (total > 0)
         {
-            AbsoluteSharpness = sharpness,
+            for (var i = 0; i < histogram.Length; i++)
+            {
+                histogram[i] /= total;
+            }
+        }
+
+        Array.Sort(sorted);
+        var median = total == 0 ? 0.5 : sorted[(int)(total / 2)];
+        var highlightPercent = total == 0 ? 0 : 100.0 * highlight / total;
+        var shadowPercent = total == 0 ? 0 : 100.0 * shadow / total;
+        var sharpness = SharpnessEstimator.Estimate(luma, width, height);
+        var noiseSigma = SharpnessEstimator.EstimateNoiseSigma(luma, width, height);
+        var sharpnessScore = SharpnessEstimator.ToScore(sharpness);
+        var noiseScore = ScoreNoise(noiseSigma, sharpness.Reliable, exif.Iso);
+        var exposureScore = ScoreExposure(highlightPercent, shadowPercent, median, histogram);
+
+        var metrics = new PhotoQualityMetrics
+        {
+            AbsoluteSharpness = SharpnessEstimator.RankValue(sharpness),
+            PeakSharpness = sharpness.Peak,
+            SharpnessScore = sharpnessScore,
+            SharpnessReliable = sharpness.Reliable,
+            TextureCoverage = sharpness.Coverage,
+            NoiseSigma = noiseSigma,
+            NoiseScore = noiseScore,
+            ExposureScore = exposureScore,
             LuminanceHistogram = histogram,
-            HighlightClipPercent = total == 0 ? 0 : 100.0 * highlight / total,
-            ShadowClipPercent = total == 0 ? 0 : 100.0 * shadow / total,
+            HighlightClipPercent = highlightPercent,
+            ShadowClipPercent = shadowPercent,
             Iso = exif.Iso,
             ExposureSeconds = exif.Exposure,
             Aperture = exif.Aperture,
@@ -107,6 +107,8 @@ public static class QualityAnalyzer
             BlueHistogram = blue,
             Analyzed = true
         };
+        FaceDetector.Apply(metrics, image);
+        return metrics;
     }
 
     public static RgbHistogram HistogramFromJpeg(byte[] jpeg)
@@ -129,6 +131,7 @@ public static class QualityAnalyzer
             return;
         }
 
+        image.FilterType = FilterType.Lanczos;
         image.Resize(new MagickGeometry((uint)AnalysisMaxEdge, (uint)AnalysisMaxEdge)
         {
             Greater = true,
@@ -136,42 +139,110 @@ public static class QualityAnalyzer
         });
     }
 
-    private static double LaplacianVariance(float[] values, int width, int height)
+    private static float[] ReadLuma(MagickImage image)
     {
-        if (width < 3 || height < 3)
+        var width = (int)image.Width;
+        var height = (int)image.Height;
+        var luma = new float[width * height];
+        var channels = (int)image.ChannelCount;
+        using var pixels = image.GetPixels();
+        for (var y = 0; y < height; y++)
         {
-            return 0;
-        }
-
-        double sum = 0;
-        double sumSq = 0;
-        long count = 0;
-
-        for (var y = 1; y < height - 1; y++)
-        {
-            var row = y * width;
-            for (var x = 1; x < width - 1; x++)
+            for (var x = 0; x < width; x++)
             {
-                var i = row + x;
-                var lap =
-                    values[i - width] +
-                    values[i + width] +
-                    values[i - 1] +
-                    values[i + 1] -
-                    4f * values[i];
-                sum += lap;
-                sumSq += lap * lap;
-                count++;
+                var pixel = pixels.GetPixel(x, y);
+                var r = pixel.GetChannel(0) / 255f;
+                var g = channels > 1 ? pixel.GetChannel(1) / 255f : r;
+                var b = channels > 2 ? pixel.GetChannel(2) / 255f : r;
+                luma[(y * width) + x] = (0.2126f * r) + (0.7152f * g) + (0.0722f * b);
             }
         }
 
-        if (count == 0)
+        return luma;
+    }
+
+    internal static double ScoreNoise(double sigma, bool textureReliable, int? iso)
+    {
+        double imageScore;
+        if (sigma <= 1e-6)
         {
-            return 0;
+            imageScore = 90;
+        }
+        else
+        {
+            imageScore = sigma < 0.006
+                ? 92
+                : 100.0 * Math.Exp(-(sigma - 0.006) / 0.010);
         }
 
-        var mean = sum / count;
-        return Math.Max(0, (sumSq / count) - (mean * mean)) * 1_000_000.0;
+        var isoScore = iso switch
+        {
+            null => 100,
+            >= 6400 => 25,
+            >= 3200 => 45,
+            >= 1600 => 65,
+            >= 800 => 82,
+            >= 400 => 92,
+            _ => 100
+        };
+
+        return Math.Clamp(Math.Min(imageScore, isoScore), 0, 100);
+    }
+
+    internal static double ScoreExposure(double highlightPercent, double shadowPercent, double median, double[] histogram)
+    {
+        var highlight = highlightPercent switch
+        {
+            >= 12 => 15,
+            >= 8 => 35,
+            >= 4 => 55,
+            >= 2 => 72,
+            >= 0.5 => 86,
+            _ => 100
+        };
+        var shadow = shadowPercent switch
+        {
+            >= 20 => 30,
+            >= 12 => 50,
+            >= 5 => 72,
+            >= 1 => 88,
+            _ => 100
+        };
+
+        var balance = 100.0;
+        if (median < 0.12)
+        {
+            balance = 35;
+        }
+        else if (median < 0.20)
+        {
+            balance = 60;
+        }
+        else if (median > 0.90)
+        {
+            balance = 35;
+        }
+        else if (median > 0.82)
+        {
+            balance = 62;
+        }
+
+        var ends = 0.0;
+        if (histogram.Length >= 8)
+        {
+            for (var i = 0; i < 4; i++)
+            {
+                ends += histogram[i];
+            }
+
+            for (var i = histogram.Length - 4; i < histogram.Length; i++)
+            {
+                ends += histogram[i];
+            }
+        }
+
+        var spread = ends >= 0.72 ? 55 : ends >= 0.50 ? 78 : 100;
+        return Math.Clamp((highlight * 0.40) + (shadow * 0.20) + (balance * 0.25) + (spread * 0.15), 0, 100);
     }
 
     private readonly record struct ExifInfo(

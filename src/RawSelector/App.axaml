@@ -36,6 +36,48 @@
       <Setter Property="BorderBrush" Value="{StaticResource Rs.Accent}" />
       <Setter Property="Foreground" Value="{StaticResource Rs.Accent}" />
     </Style>
+    <Style Selector="Button.chrome.framed">
+      <Setter Property="Background" Value="#1C1F22" />
+      <Setter Property="BorderBrush" Value="#8B9196" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="Height" Value="34" />
+      <Setter Property="Padding" Value="12,0" />
+      <Setter Property="FontSize" Value="14.3" />
+    </Style>
+    <Style Selector="Button.chrome.framed:pointerover">
+      <Setter Property="BorderBrush" Value="{StaticResource Rs.Text}" />
+    </Style>
+    <Style Selector="Button.chrome.framed:disabled">
+      <Setter Property="Opacity" Value="0.45" />
+    </Style>
+    <Style Selector="Button.chrome.framed.danger">
+      <Setter Property="BorderBrush" Value="#C46A6A" />
+      <Setter Property="Foreground" Value="{StaticResource Rs.Error}" />
+    </Style>
+    <Style Selector="Button.chrome.framed.danger:pointerover">
+      <Setter Property="BorderBrush" Value="{StaticResource Rs.Error}" />
+    </Style>
+
+    <Style Selector="Border.reject">
+      <Setter Property="Background" Value="#E23D3D" />
+      <Setter Property="CornerRadius" Value="3" />
+      <Setter Property="Padding" Value="6,1" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.reject TextBlock">
+      <Setter Property="Foreground" Value="#FFF7F7" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.face">
+      <Setter Property="Width" Value="20" />
+      <Setter Property="Height" Value="20" />
+      <Setter Property="Background" Value="#E0141618" />
+      <Setter Property="CornerRadius" Value="10" />
+      <Setter Property="Padding" Value="2" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
 
     <Style Selector="Button.accent">
       <Setter Property="Background" Value="{StaticResource Rs.Accent}" />
@@ -106,6 +148,59 @@
       <Setter Property="FontSize" Value="18" />
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{StaticResource Rs.Text}" />
+    </Style>
+
+    <Style Selector="CheckBox.mark">
+      <Setter Property="Width" Value="22" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="MinWidth" Value="22" />
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Width="22" Height="22"
+                  Background="#FF050607"
+                  BorderBrush="#FF000000"
+                  BorderThickness="1"
+                  CornerRadius="3"
+                  Padding="1">
+            <Border x:Name="MarkBox"
+                    Background="#F2141618"
+                    BorderBrush="#FFFFFFFF"
+                    BorderThickness="2"
+                    CornerRadius="2">
+              <Path x:Name="MarkGlyph"
+                    Data="M 2.2,7.1 L 5.3,10.2 L 11.9,2.6"
+                    Width="14" Height="13"
+                    Stretch="None"
+                    Stroke="#FF101714"
+                    StrokeThickness="2.2"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    IsVisible="False" />
+            </Border>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="CheckBox.mark:pointerover /template/ Border#MarkBox">
+      <Setter Property="BorderBrush" Value="#FFFFFFFF" />
+      <Setter Property="Background" Value="#F224282B" />
+    </Style>
+    <Style Selector="CheckBox.mark:checked /template/ Border#MarkBox">
+      <Setter Property="Background" Value="#FFA0F5C3" />
+      <Setter Property="BorderBrush" Value="#FFFFFFFF" />
+    </Style>
+    <Style Selector="CheckBox.mark:checked /template/ Path#MarkGlyph">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="CheckBox.mark:checked:pointerover /template/ Border#MarkBox">
+      <Setter Property="Background" Value="#FFB8F9D4" />
     </Style>
 
     <Style Selector="ListBox.filmstrip">

@@ -9,6 +9,7 @@
         x:Class="RawSelector.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         Title="{Binding WindowTitle}"
+        Icon="/Assets/raw-selector.ico"
         x:Name="Root"
         Width="1690" Height="980"
         MinWidth="640" MinHeight="480"
@@ -19,7 +20,7 @@
         SizeChanged="OnWindowSizeChanged"
         DragDrop.AllowDrop="True">
 
-  <Grid x:Name="RootGrid" RowDefinitions="58,*,152,51">
+  <Grid x:Name="RootGrid" RowDefinitions="58,*,168,51">
 
     <!-- HEADER -->
     <Border x:Name="HeaderBar" Grid.Row="0" Background="{StaticResource Rs.Bg.Panel}"
@@ -87,6 +88,15 @@
                     Data="M0,0 L10,0 L5,6 Z" VerticalAlignment="Center" Margin="2,0,0,0" />
             </StackPanel>
           </Button>
+
+          <TextBlock Text="{Binding SelectedFileName}"
+                     FontSize="15"
+                     VerticalAlignment="Center"
+                     Margin="16,0,0,0"
+                     MaxWidth="240"
+                     TextTrimming="CharacterEllipsis"
+                     ToolTip.Tip="{Binding SelectedFileName}"
+                     IsVisible="{Binding HasSelectedFile}" />
         </StackPanel>
 
         <!-- View modes centered via absolute overlay -->
@@ -154,6 +164,14 @@
                                    IsVisible="{Binding ShowPreviewImage}"
                                    HorizontalAlignment="Stretch"
                                    VerticalAlignment="Stretch" />
+            <CheckBox Classes="mark"
+                      IsVisible="{Binding IsSingleMode}"
+                      IsChecked="{Binding SelectedPhoto.IsSelected}"
+                      Click="OnMarkClick"
+                      HorizontalAlignment="Right"
+                      VerticalAlignment="Top"
+                      Margin="14"
+                      ToolTip.Tip="Отметить кадр для удаления или экспорта" />
 
             <!-- GRID -->
             <ListBox IsVisible="{Binding IsGridMode}"
@@ -175,12 +193,32 @@
                           CornerRadius="2">
                     <Grid>
                       <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                      <CheckBox Classes="mark"
+                                IsChecked="{Binding IsSelected}"
+                                Click="OnMarkClick"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Top"
+                                Margin="6"
+                                ToolTip.Tip="Отметить кадр" />
                       <StackPanel Orientation="Horizontal" Spacing="4"
-                                  VerticalAlignment="Bottom" Margin="6" Opacity="0.95">
+                                  VerticalAlignment="Bottom" Margin="6">
                         <TextBlock Text="{Binding RatingText}" Foreground="{StaticResource Rs.Star.On}" FontSize="12"
+                                   VerticalAlignment="Center"
                                    IsVisible="{Binding HasRating}" />
                         <TextBlock Text="{Binding AutoRatingText}" Foreground="{StaticResource Rs.Accent}" FontSize="12"
-                                   IsVisible="{Binding HasAutoRating}" />
+                                   VerticalAlignment="Center"
+                                   IsVisible="{Binding HasPositiveAutoRating}" />
+                        <Border Classes="face"
+                                IsVisible="{Binding FacesAnalyzed}"
+                                ToolTip.Tip="{Binding FaceToolTip}">
+                          <Path Width="16" Height="16" Stretch="Uniform" Fill="Transparent"
+                                StrokeThickness="1.7" StrokeLineCap="Round"
+                                Data="{StaticResource GeoFace}"
+                                Stroke="{Binding FaceIconBrush}" />
+                        </Border>
+                        <Border Classes="reject" IsVisible="{Binding IsSoftReject}">
+                          <TextBlock Text="Брак" FontSize="11" />
+                        </Border>
                       </StackPanel>
                     </Grid>
                   </Border>
@@ -226,9 +264,9 @@
           </Grid>
         </Border>
 
-        <Border Grid.Row="1" Height="48" Background="{StaticResource Rs.Bg.Panel}"
+        <Border Grid.Row="1" Height="68" Background="{StaticResource Rs.Bg.Panel}"
                 BorderBrush="{StaticResource Rs.Divider}" BorderThickness="0,1,0,0"
-                Padding="16,0"
+                Padding="16,4"
                 IsVisible="{Binding ShowCommandBar}">
           <Grid ColumnDefinitions="Auto,*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
@@ -238,46 +276,70 @@
                          FontSize="15" Margin="4,0" MinWidth="72" />
               <Button Classes="icon" FontSize="22" Content="›"
                       Command="{Binding NextCommand}" IsEnabled="{Binding CanGoNext}" />
+              <Button Classes="chrome framed" Margin="10,0,0,0"
+                      Command="{Binding SelectSoftRejectsCommand}"
+                      IsEnabled="{Binding CanSelectSoftRejects}"
+                      ToolTip.Tip="Отметить все кадры с автобраком. Потом можно снять лишние галочки.">
+                <TextBlock Text="Выделить брак" FontSize="14.3" />
+              </Button>
+              <Button Classes="chrome framed" Margin="6,0,0,0"
+                      Command="{Binding ClearMarksCommand}"
+                      IsEnabled="{Binding CanClearMarks}"
+                      ToolTip.Tip="Снять все галочки">
+                <TextBlock Text="Снять" FontSize="14.3" />
+              </Button>
+              <Button Classes="chrome framed danger" Margin="6,0,0,0"
+                      Command="{Binding DeleteMarkedCommand}"
+                      IsEnabled="{Binding CanDeleteMarked}"
+                      ToolTip.Tip="Удалить отмеченные RAW с диска. Delete делает то же, если есть отметки.">
+                <TextBlock Text="Удалить отмеченные" FontSize="14.3" Foreground="{StaticResource Rs.Error}" />
+              </Button>
             </StackPanel>
 
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4"
+            <StackPanel Grid.Column="1" Spacing="2"
                         HorizontalAlignment="Center" VerticalAlignment="Center">
-              <Button Classes="icon" Command="{Binding ToggleSelectedCommand}" ToolTip.Tip="Флаг (F)">
-                <Path x:Name="FlagGlyph" Width="18" Height="18" Stretch="Uniform" StrokeThickness="1.7"
-                      StrokeLineCap="Round" StrokeJoin="Round" Fill="Transparent"
-                      Data="{StaticResource GeoFlag}" Stroke="{StaticResource Rs.Text}" />
-              </Button>
+              <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
+                <Button x:Name="Star1" Classes="star" Content="★" Tag="1"
+                        Click="OnStarClick" PointerEntered="OnStarEnter" PointerExited="OnStarLeave"
+                        ToolTip.Tip="Ручная оценка" />
+                <Button x:Name="Star2" Classes="star" Content="★" Tag="2"
+                        Click="OnStarClick" PointerEntered="OnStarEnter" PointerExited="OnStarLeave" />
+                <Button x:Name="Star3" Classes="star" Content="★" Tag="3"
+                        Click="OnStarClick" PointerEntered="OnStarEnter" PointerExited="OnStarLeave" />
+                <Button x:Name="Star4" Classes="star" Content="★" Tag="4"
+                        Click="OnStarClick" PointerEntered="OnStarEnter" PointerExited="OnStarLeave" />
+                <Button x:Name="Star5" Classes="star" Content="★" Tag="5"
+                        Click="OnStarClick" PointerEntered="OnStarEnter" PointerExited="OnStarLeave" />
 
-              <Border Width="1" Height="20" Background="{StaticResource Rs.Divider}" Margin="8,0" />
+                <Border Width="1" Height="20" Background="{StaticResource Rs.Divider}" Margin="10,0" />
 
-              <Button x:Name="Star1" Classes="star" Content="★" Tag="1"
-                      Click="OnStarClick" PointerEntered="OnStarEnter" PointerExited="OnStarLeave"
-                      ToolTip.Tip="Ручная оценка" />
-              <Button x:Name="Star2" Classes="star" Content="★" Tag="2"
-                      Click="OnStarClick" PointerEntered="OnStarEnter" PointerExited="OnStarLeave" />
-              <Button x:Name="Star3" Classes="star" Content="★" Tag="3"
-                      Click="OnStarClick" PointerEntered="OnStarEnter" PointerExited="OnStarLeave" />
-              <Button x:Name="Star4" Classes="star" Content="★" Tag="4"
-                      Click="OnStarClick" PointerEntered="OnStarEnter" PointerExited="OnStarLeave" />
-              <Button x:Name="Star5" Classes="star" Content="★" Tag="5"
-                      Click="OnStarClick" PointerEntered="OnStarEnter" PointerExited="OnStarLeave" />
-
-              <Border Width="1" Height="20" Background="{StaticResource Rs.Divider}" Margin="10,0" />
-
-              <TextBlock Text="авто" Classes="sec" FontSize="12" VerticalAlignment="Center" Margin="0,0,4,0"
-                         ToolTip.Tip="Автооценка по резкости (~78%), клиппингу и ISO. Считается при анализе папки, руками не ставится." />
-              <TextBlock x:Name="AutoStar1" Text="★" FontSize="16" VerticalAlignment="Center" Margin="1,0" />
-              <TextBlock x:Name="AutoStar2" Text="★" FontSize="16" VerticalAlignment="Center" Margin="1,0" />
-              <TextBlock x:Name="AutoStar3" Text="★" FontSize="16" VerticalAlignment="Center" Margin="1,0" />
-              <TextBlock x:Name="AutoStar4" Text="★" FontSize="16" VerticalAlignment="Center" Margin="1,0" />
-              <TextBlock x:Name="AutoStar5" Text="★" FontSize="16" VerticalAlignment="Center" Margin="1,0" />
-
-              <Border Width="1" Height="20" Background="{StaticResource Rs.Divider}" Margin="8,0" />
-
-              <Button Classes="icon" Command="{Binding ToggleRejectedCommand}" ToolTip.Tip="Брак (X)">
-                <Path x:Name="RejectGlyph" Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.7"
-                      StrokeLineCap="Round" Data="{StaticResource GeoClose}" Stroke="{StaticResource Rs.Text}" />
-              </Button>
+                <TextBlock Text="авто" Classes="sec" FontSize="12" VerticalAlignment="Center" Margin="0,0,4,0"
+                           ToolTip.Tip="Автооценка: резкость 50%, шум 30%, баланс света 20%. Нерезкий кадр получает 0 звёзд и пометку «Брак». Ручной рейтинг не перезаписывается." />
+                <TextBlock x:Name="AutoStar1" Text="★" FontSize="16" VerticalAlignment="Center" Margin="1,0" />
+                <TextBlock x:Name="AutoStar2" Text="★" FontSize="16" VerticalAlignment="Center" Margin="1,0" />
+                <TextBlock x:Name="AutoStar3" Text="★" FontSize="16" VerticalAlignment="Center" Margin="1,0" />
+                <TextBlock x:Name="AutoStar4" Text="★" FontSize="16" VerticalAlignment="Center" Margin="1,0" />
+                <TextBlock x:Name="AutoStar5" Text="★" FontSize="16" VerticalAlignment="Center" Margin="1,0" />
+                <Path Width="18" Height="18" Stretch="Uniform" Fill="Transparent" Margin="8,0,0,0"
+                      StrokeThickness="1.7" StrokeLineCap="Round" VerticalAlignment="Center"
+                      IsVisible="{Binding SelectedPhoto.FacesAnalyzed}"
+                      Data="{StaticResource GeoFace}"
+                      Stroke="{Binding SelectedPhoto.FaceIconBrush}"
+                      ToolTip.Tip="{Binding SelectedPhoto.FaceToolTip}" />
+                <Border Classes="reject" Margin="8,0,0,0"
+                        IsVisible="{Binding IsSelectedSoftReject}">
+                  <TextBlock Text="Брак" FontSize="12" />
+                </Border>
+              </StackPanel>
+              <TextBlock Text="{Binding SelectedFileName}"
+                         Classes="sec"
+                         FontSize="13"
+                         HorizontalAlignment="Center"
+                         TextAlignment="Center"
+                         MaxWidth="420"
+                         TextTrimming="CharacterEllipsis"
+                         ToolTip.Tip="{Binding SelectedFileName}"
+                         IsVisible="{Binding HasSelectedFile}" />
             </StackPanel>
 
             <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
@@ -340,16 +402,16 @@
                 <TextBlock Text="{Binding NoiseStatus}" DockPanel.Dock="Right" Classes="sec" VerticalAlignment="Center" />
                 <TextBlock Text="✓  Шум" FontSize="15" VerticalAlignment="Center" />
               </DockPanel>
-              <Button Classes="icon" HorizontalContentAlignment="Left" VerticalContentAlignment="Center"
-                      Padding="0,6" Command="{Binding CheckFocusCommand}">
-                <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
-                  <Path Width="16" Height="16" Stretch="Uniform" StrokeThickness="1.6" StrokeLineCap="Round"
-                        VerticalAlignment="Center"
-                        Data="{StaticResource GeoTarget}" Stroke="{StaticResource Rs.Accent}" />
-                  <TextBlock Text="Проверить фокус 100%" Foreground="{StaticResource Rs.Accent}" FontSize="14"
-                             VerticalAlignment="Center" Margin="0,2,0,0" />
+              <DockPanel Height="32">
+                <TextBlock Text="{Binding FaceStatus}" DockPanel.Dock="Right" Classes="sec" VerticalAlignment="Center" />
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                  <Path Width="18" Height="18" Stretch="Uniform" Fill="Transparent"
+                        StrokeThickness="1.7" StrokeLineCap="Round"
+                        Data="{StaticResource GeoFace}"
+                        Stroke="{Binding FaceIconBrush}" />
+                  <TextBlock Text="Лица" FontSize="15" VerticalAlignment="Center" />
                 </StackPanel>
-              </Button>
+              </DockPanel>
             </StackPanel>
 
             <Border Height="1" Background="{StaticResource Rs.Divider}" Margin="0,4,0,8" />
@@ -441,10 +503,17 @@
         </ListBox.ItemsPanel>
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="vm:PhotoItemViewModel">
-            <StackPanel Width="128" Spacing="4">
+            <StackPanel Width="128" Spacing="3">
               <Border Width="128" Height="96" Background="#0C0E10" ClipToBounds="True">
                 <Grid>
                   <Image Source="{Binding Thumbnail}" Stretch="UniformToFill" />
+                  <CheckBox Classes="mark"
+                            IsChecked="{Binding IsSelected}"
+                            Click="OnMarkClick"
+                            HorizontalAlignment="Right"
+                            VerticalAlignment="Top"
+                            Margin="4"
+                            ToolTip.Tip="Отметить кадр" />
                   <Border IsVisible="{Binding ShowSeriesBadge}" HorizontalAlignment="Left" VerticalAlignment="Top"
                           Margin="4" Padding="4,1" Background="#141618" CornerRadius="3"
                           PointerPressed="OnSeriesBadgePressed">
@@ -452,13 +521,29 @@
                   </Border>
                 </Grid>
               </Border>
-              <StackPanel Orientation="Horizontal" Spacing="6" Height="16">
+              <StackPanel Orientation="Horizontal" Spacing="6" Height="18">
                 <TextBlock Text="{Binding RatingText}" Foreground="{StaticResource Rs.Star.On}"
-                           FontSize="11" IsVisible="{Binding HasRating}" />
+                           FontSize="11" VerticalAlignment="Center" IsVisible="{Binding HasRating}" />
                 <TextBlock Text="{Binding AutoRatingText}" Foreground="{StaticResource Rs.Accent}"
-                           FontSize="11" Opacity="0.75" IsVisible="{Binding HasAutoRating}"
+                           FontSize="11" Opacity="0.75" VerticalAlignment="Center"
+                           IsVisible="{Binding HasPositiveAutoRating}"
                            ToolTip.Tip="Автооценка качества" />
+                <Path Width="16" Height="16" Stretch="Uniform" Fill="Transparent"
+                      StrokeThickness="1.7" StrokeLineCap="Round" VerticalAlignment="Center"
+                      IsVisible="{Binding FacesAnalyzed}"
+                      Data="{StaticResource GeoFace}"
+                      Stroke="{Binding FaceIconBrush}"
+                      ToolTip.Tip="{Binding FaceToolTip}" />
+                <Border Classes="reject" IsVisible="{Binding IsSoftReject}"
+                        ToolTip.Tip="Автоматический брак: резкость слишком низкая">
+                  <TextBlock Text="Брак" FontSize="11" />
+                </Border>
               </StackPanel>
+              <TextBlock Text="{Binding FileName}"
+                         Classes="sec"
+                         FontSize="11"
+                         TextTrimming="CharacterEllipsis"
+                         ToolTip.Tip="{Binding FileName}" />
             </StackPanel>
           </DataTemplate>
         </ListBox.ItemTemplate>

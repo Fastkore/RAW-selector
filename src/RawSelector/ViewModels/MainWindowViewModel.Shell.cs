@@ -260,7 +260,7 @@ public partial class MainWindowViewModel
             ImageHashFeatures? features = null;
             try
             {
-                var jpeg = await Task.Run(() => RawDecoder.LoadPreviewJpeg(photo.Path, 320), token);
+                var jpeg = await Task.Run(() => RawDecoder.LoadBasePreviewJpeg(photo.Path, 320), token);
                 features = ImageHashFeatures.TryFromJpeg(jpeg);
             }
             catch (OperationCanceledException)
@@ -461,7 +461,7 @@ public partial class MainWindowViewModel
         DateTaken = photo.DateTaken ?? photo.Quality?.DateTaken,
         CameraId = photo.Quality?.CameraId,
         Features = null,
-        Sharpness = photo.Quality is { Analyzed: true } ? photo.Quality.AbsoluteSharpness : null,
+        Sharpness = photo.Quality is { Analyzed: true, SharpnessReliable: true } ? photo.Quality.AbsoluteSharpness : null,
         HighlightClipPercent = photo.HighlightClipPercent,
         Rejected = photo.IsRejected
     };
@@ -499,7 +499,7 @@ public partial class MainWindowViewModel
             DateTaken = Photo.DateTaken ?? Photo.Quality?.DateTaken,
             CameraId = Photo.Quality?.CameraId,
             Features = Features,
-            Sharpness = Photo.Quality is { Analyzed: true } ? Photo.Quality.AbsoluteSharpness : null,
+            Sharpness = Photo.Quality is { Analyzed: true, SharpnessReliable: true } ? Photo.Quality.AbsoluteSharpness : null,
             HighlightClipPercent = Photo.HighlightClipPercent,
             Rejected = Photo.IsRejected
         };

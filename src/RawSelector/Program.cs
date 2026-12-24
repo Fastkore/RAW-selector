@@ -230,7 +230,7 @@ internal static class Program
                 {
                     var metrics = QualityAnalyzer.Analyze(file);
                     list.Add(metrics);
-                    Console.WriteLine($"{Path.GetFileName(file)}\tsharp={metrics.AbsoluteSharpness:0.###}\thi={metrics.HighlightClipPercent:0.##}%\t{metrics.ExifLine}");
+                    Console.WriteLine($"{Path.GetFileName(file)}\tsharp={metrics.SharpnessScore:0.#}\tnoise={metrics.NoiseScore:0.#}\texposure={metrics.ExposureScore:0.#}\tscore={metrics.QualityScore:0.#}\thi={metrics.HighlightClipPercent:0.##}%\t{metrics.ExifLine}");
                 }
 
                 new FolderQualityService().RankFolder(list);
@@ -243,7 +243,7 @@ internal static class Program
             Console.WriteLine(one.ExifLine);
             Console.WriteLine(one.SharpnessLine);
             Console.WriteLine(one.ClipLine);
-            Console.WriteLine($"absolute={one.AbsoluteSharpness:0.###}");
+            Console.WriteLine($"sharp={one.SharpnessScore:0.#} noise={one.NoiseScore:0.#} exposure={one.ExposureScore:0.#} score={one.QualityScore:0.#}");
             return 0;
         }
         catch (Exception ex)

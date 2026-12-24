@@ -3,7 +3,8 @@ using RawSelector.Models;
 namespace RawSelector.Services;
 
 /// <summary>
-/// Предразбор всей папки: относительная резкость, мягкие браки, клиппинг, ISO.
+/// Предразбор всей папки: относительная резкость для сортировки и мягкие браки.
+/// Техническая оценка кадра считается абсолютно, а не от min/max папки.
 /// </summary>
 public sealed class FolderQualityService
 {
@@ -15,53 +16,43 @@ public sealed class FolderQualityService
             return;
         }
 
-        var min = analyzed.Min(m => m.AbsoluteSharpness);
-        var max = analyzed.Max(m => m.AbsoluteSharpness);
+        var reliable = analyzed.Where(m => m.SharpnessReliable).ToList();
+        var min = reliable.Count == 0 ? 0 : reliable.Min(m => m.AbsoluteSharpness);
+        var max = reliable.Count == 0 ? 0 : reliable.Max(m => m.AbsoluteSharpness);
         var span = max - min;
-        var allTied = analyzed.Count == 1 || span <= 1e-12;
+        var allTied = reliable.Count <= 1 || span <= 1e-12;
 
         foreach (var metric in analyzed)
         {
-            metric.RelativeSharpness = allTied
-                ? 50
-                : (int)Math.Round(100.0 * (metric.AbsoluteSharpness - min) / span);
-        }
-
-        var median = Median(analyzed.Select(m => m.AbsoluteSharpness).ToList());
-        var softCutoff = analyzed.Count <= 4
-            ? Math.Min(20, Math.Max(5, analyzed.Count - 1))
-            : 20;
-
-        foreach (var metric in analyzed)
-        {
-            metric.Badge = allTied
-                ? SharpnessBadge.Normal
-                : metric.RelativeSharpness switch
-                {
-                    < 33 => SharpnessBadge.Soft,
-                    > 66 => SharpnessBadge.Sharp,
-                    _ => SharpnessBadge.Normal
-                };
-
-            // Мягкий брак: нижние ~20% и заметно ниже медианы папки.
-            // При одинаковой резкости у всех кадров брака нет.
-            metric.IsSoftReject = !allTied
-                && metric.RelativeSharpness <= softCutoff
-                && (median <= 1e-9 || metric.AbsoluteSharpness < median * 0.55);
+            ApplyAbsolute(metric);
+            metric.RelativeSharpness = !metric.SharpnessReliable
+                ? 0
+                : allTied
+                    ? 50
+                    : (int)Math.Round(100.0 * (metric.AbsoluteSharpness - min) / span);
         }
     }
 
-    private static double Median(List<double> values)
+    public void ApplyAbsolute(PhotoQualityMetrics metric)
     {
-        if (values.Count == 0)
+        if (!metric.Analyzed)
         {
-            return 0;
+            return;
         }
 
-        values.Sort();
-        var mid = values.Count / 2;
-        return values.Count % 2 == 0
-            ? (values[mid - 1] + values[mid]) / 2.0
-            : values[mid];
+        if (!metric.SharpnessReliable)
+        {
+            metric.Badge = SharpnessBadge.Unknown;
+            metric.IsSoftReject = false;
+            return;
+        }
+
+        metric.Badge = metric.SharpnessScore switch
+        {
+            >= 65 => SharpnessBadge.Sharp,
+            >= 36 => SharpnessBadge.Normal,
+            _ => SharpnessBadge.Soft
+        };
+        metric.IsSoftReject = metric.SharpnessScore < 28;
     }
 }

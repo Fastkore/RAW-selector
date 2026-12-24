@@ -33,6 +33,10 @@ public sealed class PreviewCache
 
         TryEnsureWritable(_primaryDir);
         Directory.CreateDirectory(_fallbackDir);
+        if (IsSlowOrRemovable(full))
+        {
+            (_primaryDir, _fallbackDir) = (_fallbackDir, _primaryDir);
+        }
     }
 
     public byte[] GetOrCreate(string rawPath, string kind, int maxEdge, Func<byte[]> build)
@@ -133,6 +137,25 @@ public sealed class PreviewCache
         if (!string.IsNullOrWhiteSpace(_fallbackDir))
         {
             yield return _fallbackDir;
+        }
+    }
+
+    private static bool IsSlowOrRemovable(string folder)
+    {
+        try
+        {
+            var root = Path.GetPathRoot(folder);
+            if (string.IsNullOrWhiteSpace(root))
+            {
+                return false;
+            }
+
+            var drive = new DriveInfo(root);
+            return drive.DriveType is DriveType.Removable or DriveType.Network or DriveType.CDRom;
+        }
+        catch
+        {
+            return false;
         }
     }
 

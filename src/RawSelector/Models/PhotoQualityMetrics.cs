@@ -5,9 +5,19 @@ public sealed class PhotoQualityMetrics
     public const int HistogramBins = 64;
 
     public double AbsoluteSharpness { get; init; }
+    public double PeakSharpness { get; init; }
+    public double SharpnessScore { get; init; }
+    public bool SharpnessReliable { get; init; }
+    public double TextureCoverage { get; init; }
+    public double NoiseSigma { get; init; }
+    public double NoiseScore { get; init; }
+    public double ExposureScore { get; init; }
     public int RelativeSharpness { get; set; }
     public SharpnessBadge Badge { get; set; } = SharpnessBadge.Unknown;
     public bool IsSoftReject { get; set; }
+    public bool FacesAnalyzed { get; set; }
+    public int FaceCount { get; set; }
+    public bool HasFaces => FacesAnalyzed && FaceCount > 0;
 
     public double[] LuminanceHistogram { get; init; } = new double[HistogramBins];
     public double HighlightClipPercent { get; init; }
@@ -91,9 +101,11 @@ public sealed class PhotoQualityMetrics
         }
     }
 
-    public string SharpnessLine => Analyzed
-        ? $"Резкость {RelativeSharpness}/100 · {BadgeLabel(Badge)}"
-        : "Резкость: анализ…";
+    public string SharpnessLine => !Analyzed
+        ? "Резкость: анализ…"
+        : !SharpnessReliable
+            ? "Резкость: мало текстуры"
+            : $"Резкость {SharpnessScore:0}/100 · {BadgeLabel(Badge)}";
 
     public string ClipLine
     {
@@ -123,7 +135,8 @@ public sealed class PhotoQualityMetrics
     };
 
     /// <summary>
-    /// Интегральная оценка 0…100: резкость ≥50%, остальное — клиппинг и шум/ISO.
+    /// Интегральная оценка 0…100: резкость 50%, шум 30%, баланс света 20%.
+    /// Резкость весит больше, потому что её почти нельзя выправить.
     /// </summary>
     public double? QualityScore
     {
@@ -134,59 +147,31 @@ public sealed class PhotoQualityMetrics
                 return null;
             }
 
-            // Резкость — основной вклад (~78%). Soft-reject дополнительно давит базу.
-            double sharpness = Math.Clamp(RelativeSharpness, 0, 100);
-            if (IsSoftReject)
+            var noise = Math.Clamp(NoiseScore, 0, 100);
+            var exposure = Math.Clamp(ExposureScore, 0, 100);
+            double score;
+            if (!SharpnessReliable)
             {
-                sharpness *= 0.55;
+                score = (noise * 0.60) + (exposure * 0.40);
             }
-            else if (Badge == SharpnessBadge.Soft)
+            else
             {
-                sharpness *= 0.75;
-            }
-            else if (Badge == SharpnessBadge.Sharp)
-            {
-                sharpness = Math.Min(100.0, sharpness + 5);
+                var sharpness = Math.Clamp(SharpnessScore, 0, 100);
+                if (IsSoftReject)
+                {
+                    sharpness *= 0.55;
+                }
+
+                score = (sharpness * 0.50) + (noise * 0.30) + (exposure * 0.20);
             }
 
-            // Пересвет / провал теней: 0 = плохо, 100 = чисто.
-            var highlightPenalty = HighlightClipPercent switch
-            {
-                >= 8 => 0,
-                >= 4 => 25,
-                >= 2 => 50,
-                >= 0.5 => 75,
-                _ => 100
-            };
-            var shadowPenalty = ShadowClipPercent switch
-            {
-                >= 12 => 40,
-                >= 5 => 70,
-                >= 1 => 85,
-                _ => 100
-            };
-            var exposure = highlightPenalty * 0.7 + shadowPenalty * 0.3;
-
-            // Шум по ISO (нет данных — нейтрально).
-            var noise = Iso switch
-            {
-                null => 80,
-                >= 6400 => 15,
-                >= 3200 => 35,
-                >= 1600 => 55,
-                >= 800 => 75,
-                >= 400 => 90,
-                _ => 100
-            };
-
-            // Веса: резкость ~78%, экспозиция 14%, шум 8%.
-            var score = sharpness * 0.78 + exposure * 0.14 + noise * 0.08;
             return Math.Clamp(score, 0, 100);
         }
     }
 
     /// <summary>
-    /// Подсказка 1–5 по QualityScore. Не пишется в sidecar и не подменяет ручной рейтинг.
+    /// Подсказка 0–5 по QualityScore. 0 — автоматический брак по резкости.
+    /// Не пишется в sidecar и не подменяет ручной рейтинг.
     /// </summary>
     public int? SuggestedRating
     {
@@ -197,8 +182,12 @@ public sealed class PhotoQualityMetrics
                 return null;
             }
 
-            // Пороги смещены вверх: пятёрка только у реально сильных кадров.
-            return score switch
+            if (IsSoftReject)
+            {
+                return 0;
+            }
+
+            var stars = score switch
             {
                 >= 82 => 5,
                 >= 68 => 4,
@@ -206,6 +195,8 @@ public sealed class PhotoQualityMetrics
                 >= 35 => 2,
                 _ => 1
             };
+
+            return SharpnessReliable ? stars : Math.Min(stars, 3);
         }
     }
 

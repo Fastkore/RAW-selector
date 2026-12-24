@@ -12,7 +12,7 @@ public static class RawDecoder
     /// </summary>
     public static byte[] LoadBasePreviewJpeg(string rawPath, int maxEdge)
     {
-        var embedded = RawPreviewExtractor.TryExtractLargestJpeg(rawPath);
+        var embedded = EmbeddedJpegStore.GetOrExtract(rawPath);
         if (embedded is { Length: > 0 })
         {
             return NormalizeJpeg(embedded, maxEdge);

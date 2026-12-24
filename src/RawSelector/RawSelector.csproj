@@ -10,8 +10,19 @@
     <ApplicationTitle>RAW Selector</ApplicationTitle>
     <RootNamespace>RawSelector</RootNamespace>
     <AssemblyName>RawSelector</AssemblyName>
-    <Version>1.0.0</Version>
+    <Version>0.9.0</Version>
+    <FileVersion>0.9.0.0</FileVersion>
+    <InformationalVersion>0.9</InformationalVersion>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <ApplicationIcon>Assets\raw-selector.ico</ApplicationIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" Exclude="Assets\Models\**" />
+    <None Include="Assets\Models\face_detection_yunet_2023mar.onnx"
+          CopyToOutputDirectory="PreserveNewest"
+          Link="Models\face_detection_yunet_2023mar.onnx" />
+  </ItemGroup>
 
   <ItemGroup>
     <PackageReference Include="Avalonia" Version="11.3.24" />
@@ -20,5 +31,6 @@
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.24" />
     <PackageReference Include="CommunityToolkit.Mvvm" Version="8.4.0" />
     <PackageReference Include="Magick.NET-Q8-AnyCPU" Version="14.17.2" />
+    <PackageReference Include="OpenCvSharp4.Windows" Version="4.13.0.20260627" />
   </ItemGroup>
 </Project>

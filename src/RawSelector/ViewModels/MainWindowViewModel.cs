@@ -15,7 +15,9 @@ public partial class MainWindowViewModel : ViewModelBase
     private readonly PreviewCache _previewCache = new();
     private readonly List<PhotoItemViewModel> _allPhotos = new();
     private readonly SemaphoreSlim _thumbGate = new(2);
-    private readonly SemaphoreSlim _analyzeGate = new(3);
+    private readonly SemaphoreSlim _analyzeGate = new(2);
+    private const int ScreenPreviewEdge = 1920;
+    private TaskCompletionSource? _firstPreviewReady;
     private CancellationTokenSource? _loadCts;
     private CancellationTokenSource? _editPreviewCts;
     private int _previewGeneration;
@@ -34,6 +36,8 @@ public partial class MainWindowViewModel : ViewModelBase
         new("unrated", "Без оценки"),
         new("ready", "К оценке"),
         new("soft", "Мягкие кадры"),
+        new("faces", "С лицами"),
+        new("nofaces", "Без лиц"),
         new("clipped", "Пересветы"),
         new("highiso", "Высокое ISO"),
         new("rejected", "Брак"),
@@ -200,6 +204,12 @@ public partial class MainWindowViewModel : ViewModelBase
     private string _noiseStatus = "Нет данных";
 
     [ObservableProperty]
+    private string _faceStatus = "Нет данных";
+
+    [ObservableProperty]
+    private Avalonia.Media.IBrush _faceIconBrush = Avalonia.Media.Brush.Parse("#C5C9CC");
+
+    [ObservableProperty]
     private bool _sharpnessOk;
 
     [ObservableProperty]
@@ -212,6 +222,8 @@ public partial class MainWindowViewModel : ViewModelBase
     private string _cameraModel = "";
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSelectedFile))]
+    [NotifyPropertyChangedFor(nameof(WindowTitle))]
     private string _selectedFileName = "";
 
     public MainWindowViewModel()
@@ -223,8 +235,12 @@ public partial class MainWindowViewModel : ViewModelBase
     }
 
     public string WindowTitle => string.IsNullOrWhiteSpace(FolderPath)
-        ? "RAW Selector"
-        : $"RAW Selector — {FolderPath}";
+        ? "RAW Selector 0.9"
+        : string.IsNullOrWhiteSpace(SelectedFileName)
+            ? $"RAW Selector 0.9 — {FolderPath}"
+            : $"RAW Selector 0.9 — {SelectedFileName} — {FolderPath}";
+
+    public bool HasSelectedFile => !string.IsNullOrWhiteSpace(SelectedFileName);
 
     public string FolderDisplayName => string.IsNullOrWhiteSpace(FolderPath)
         ? "Открыть папку"
@@ -296,22 +312,32 @@ public partial class MainWindowViewModel : ViewModelBase
     public bool ShowCommandBar =>
         ShowPhotoWorkspace && (IsSingleMode || IsCompareMode);
 
-    public bool ShowPreviewLoading => IsPreviewLoading && IsSingleMode;
+    public bool ShowPreviewLoading => IsPreviewLoading && IsSingleMode && PreviewImage is null;
 
-    public bool ShowPreviewImage => IsSingleMode && !IsPreviewLoading && PreviewImage is not null;
+    public bool ShowPreviewImage => IsSingleMode && PreviewImage is not null;
 
     public bool CanGoPrevious => SelectedPhoto is not null && VisiblePhotos.IndexOf(SelectedPhoto) > 0;
     public bool CanGoNext => SelectedPhoto is not null && VisiblePhotos.IndexOf(SelectedPhoto) < VisiblePhotos.Count - 1;
     public bool CanCompare => VisiblePhotos.Count >= 2;
     public bool CanDeleteSoftRejects => SoftRejectCount > 0 && !IsBusy;
+    public int MarkedCount => _allPhotos.Count(p => p.IsSelected);
+    public bool CanSelectSoftRejects => SoftRejectCount > 0 && !IsBusy;
+    public bool CanClearMarks => MarkedCount > 0 && !IsBusy;
+    public bool CanDeleteMarked => MarkedCount > 0 && !IsBusy;
 
     public int EffectiveRating => HoverRating > 0 ? HoverRating : SelectedPhoto?.Rating ?? 0;
 
     public int AutoRating => SelectedPhoto?.AutoRating ?? 0;
 
-    public bool HasAutoRating => AutoRating > 0;
+    public bool HasAutoRating => SelectedPhoto?.HasAutoRating == true;
 
-    public string AutoRatingLabel => HasAutoRating ? $"авто {AutoRating}" : "авто …";
+    public bool IsSelectedSoftReject => SelectedPhoto?.IsSoftReject == true;
+
+    public string AutoRatingLabel => !HasAutoRating
+        ? "авто …"
+        : IsSelectedSoftReject
+            ? "авто брак"
+            : $"авто {AutoRating}";
 
     public Func<Task<string?>>? PickFolderAsync { get; set; }
     public Func<Task<string?>>? PickExportFolderAsync { get; set; }
@@ -374,6 +400,77 @@ public partial class MainWindowViewModel : ViewModelBase
         {
             ApplyFilterAndSort(keepSelection: true);
         }
+    }
+
+    public void CommitPhotoMark(PhotoItemViewModel photo)
+    {
+        if (photo.IsSelected)
+        {
+            photo.IsRejected = false;
+        }
+
+        Persist(photo);
+        RefreshCaption();
+        if (SelectedFilter?.Id == "selected")
+        {
+            ApplyFilterAndSort(keepSelection: true);
+        }
+    }
+
+    [RelayCommand]
+    private void SelectSoftRejects()
+    {
+        var marked = 0;
+        foreach (var photo in _allPhotos)
+        {
+            var shouldMark = photo.IsSoftReject;
+            if (photo.IsSelected == shouldMark)
+            {
+                if (shouldMark)
+                {
+                    marked++;
+                }
+
+                continue;
+            }
+
+            photo.IsSelected = shouldMark;
+            if (shouldMark)
+            {
+                photo.IsRejected = false;
+                marked++;
+            }
+
+            Persist(photo);
+        }
+
+        RefreshCaption();
+        if (SelectedFilter?.Id == "selected")
+        {
+            ApplyFilterAndSort(keepSelection: true);
+        }
+
+        StatusText = marked == 0
+            ? "Автобрака для отметки пока нет."
+            : $"Отмечен брак: {marked}. Снимите галочки с кадров, которые нужно оставить, затем удалите отмеченные.";
+    }
+
+    [RelayCommand]
+    private void ClearMarks()
+    {
+        foreach (var photo in _allPhotos.Where(p => p.IsSelected))
+        {
+            photo.IsSelected = false;
+            Persist(photo);
+        }
+
+        RefreshCaption();
+        if (SelectedFilter?.Id == "selected")
+        {
+            ApplyFilterAndSort(keepSelection: true);
+        }
+
+        StatusText = "Выделение снято.";
     }
 
     [RelayCommand]
@@ -512,8 +609,8 @@ public partial class MainWindowViewModel : ViewModelBase
         {
             var jpeg = await Task.Run(() =>
             {
-                var baseBytes = _previewCache.GetOrCreate(photo.Path, "preview-full", 0,
-                    () => RawDecoder.LoadBasePreviewJpeg(photo.Path, maxEdge: 0));
+                var baseBytes = _previewCache.GetOrCreate(photo.Path, "preview-screen", ScreenPreviewEdge,
+                    () => RawDecoder.LoadBasePreviewJpeg(photo.Path, ScreenPreviewEdge));
                 return ColorCorrectionService.ApplyToJpeg(baseBytes, photo.Edit, quality: 92);
             });
 
@@ -548,13 +645,6 @@ public partial class MainWindowViewModel : ViewModelBase
 
     [RelayCommand]
     private void ToggleColor() => IsColorExpanded = !IsColorExpanded;
-
-    [RelayCommand]
-    private void CheckFocus()
-    {
-        // 100% по центру кадра — реальный зум делает ZoomableImageView через IsFitZoom.
-        IsFitZoom = false;
-    }
 
     public void SetHoverRating(int rating)
     {
@@ -602,6 +692,29 @@ public partial class MainWindowViewModel : ViewModelBase
         }
 
         await DeletePhotosAsync([photo]);
+    }
+
+    [RelayCommand]
+    private async Task DeleteMarked()
+    {
+        var marked = _allPhotos.Where(p => p.IsSelected).ToList();
+        if (marked.Count == 0)
+        {
+            StatusText = "Нет отмеченных кадров для удаления.";
+            return;
+        }
+
+        if (ConfirmAsync is not null)
+        {
+            var ok = await ConfirmAsync(
+                $"Удалить {marked.Count} отмеченных RAW с диска?\nИсходные файлы будут удалены безвозвратно.");
+            if (!ok)
+            {
+                return;
+            }
+        }
+
+        await DeletePhotosAsync(marked);
     }
 
     [RelayCommand]
@@ -684,7 +797,9 @@ public partial class MainWindowViewModel : ViewModelBase
         _seriesCache.Clear();
         _undo.Clear();
         _redo.Clear();
+        EmbeddedJpegStore.Clear();
         _previewCache.BindFolder(folder);
+        _firstPreviewReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var files = PhotoScanner.FindRawFiles(folder);
         foreach (var file in files)
         {
@@ -820,6 +935,7 @@ public partial class MainWindowViewModel : ViewModelBase
     partial void OnSoftRejectCountChanged(int value)
     {
         OnPropertyChanged(nameof(CanDeleteSoftRejects));
+        OnPropertyChanged(nameof(CanSelectSoftRejects));
     }
 
     partial void OnEditExposureChanged(double value)
@@ -857,6 +973,19 @@ public partial class MainWindowViewModel : ViewModelBase
     {
         if (_allPhotos.Count == 0)
         {
+            return;
+        }
+
+        try
+        {
+            if (_firstPreviewReady is not null)
+            {
+                await Task.WhenAny(_firstPreviewReady.Task, Task.Delay(700, token));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            IsAnalyzing = false;
             return;
         }
 
@@ -916,6 +1045,7 @@ public partial class MainWindowViewModel : ViewModelBase
             }
 
             SoftRejectCount = _allPhotos.Count(p => p.IsSoftReject);
+            OnPropertyChanged(nameof(CanSelectSoftRejects));
             IsAnalyzing = false;
             AnalysisProgress = 100;
             AnalysisStatus = $"Готово: мягких {SoftRejectCount}, пересвет {_allPhotos.Count(p => p.HasClippedHighlights)}, ISO↑ {_allPhotos.Count(p => p.IsHighIso)}";
@@ -935,12 +1065,18 @@ public partial class MainWindowViewModel : ViewModelBase
         {
             token.ThrowIfCancellationRequested();
             var metrics = await Task.Run(() => QualityAnalyzer.Analyze(photo.Path), token);
+            _folderQuality.ApplyAbsolute(metrics);
             await Dispatcher.UIThread.InvokeAsync(() =>
             {
                 if (!token.IsCancellationRequested)
                 {
                     photo.Quality = metrics;
                     photo.DateTaken = metrics.DateTaken;
+                    SoftRejectCount = _allPhotos.Count(p => p.IsSoftReject);
+                    if (ReferenceEquals(SelectedPhoto, photo))
+                    {
+                        UpdateQualityUi(photo);
+                    }
                 }
             });
         }
@@ -1141,7 +1277,8 @@ public partial class MainWindowViewModel : ViewModelBase
         {
             "sharp" => photos
                 .OrderByDescending(p => p.IsAnalyzed)
-                .ThenByDescending(p => p.RelativeSharpness)
+                .ThenByDescending(p => p.Quality?.SharpnessReliable == true)
+                .ThenByDescending(p => p.AbsoluteSharpness)
                 .ThenBy(p => p.FileName, StringComparer.OrdinalIgnoreCase),
             "clip" => photos
                 .OrderByDescending(p => p.IsAnalyzed)
@@ -1160,6 +1297,8 @@ public partial class MainWindowViewModel : ViewModelBase
         return SelectedFilter?.Id switch
         {
             "soft" => photo.IsSoftReject,
+            "faces" => photo.HasFaces,
+            "nofaces" => photo.FacesAnalyzed && !photo.HasFaces,
             "clipped" => photo.HasClippedHighlights,
             "highiso" => photo.IsHighIso,
             "ready" => photo.IsAnalyzed && !photo.IsSoftReject,
@@ -1211,12 +1350,19 @@ public partial class MainWindowViewModel : ViewModelBase
             return;
         }
 
-        // Сразу убираем старый кадр — только крутилка по центру поля.
-        PreviewImage = null;
-        IsPreviewLoading = true;
+        PreviewImage = photo.Thumbnail;
+        IsPreviewLoading = photo.Thumbnail is null;
         try
         {
-            await RefreshCorrectedPreviewAsync(photo, forceReloadBase: true, generation);
+            await RefreshCorrectedPreviewAsync(photo, forceReloadBase: true, generation, ScreenPreviewEdge);
+            if (generation != _previewGeneration)
+            {
+                return;
+            }
+
+            _firstPreviewReady?.TrySetResult();
+            _ = UpgradePreviewAsync(photo, generation);
+            PrefetchNeighborPreviews(photo);
         }
         catch (Exception ex)
         {
@@ -1224,7 +1370,51 @@ public partial class MainWindowViewModel : ViewModelBase
             {
                 StatusText = $"Не удалось открыть {photo.FileName}: {ex.Message}";
                 IsPreviewLoading = false;
+                _firstPreviewReady?.TrySetResult();
             }
+        }
+    }
+
+    private async Task UpgradePreviewAsync(PhotoItemViewModel photo, int generation)
+    {
+        try
+        {
+            await RefreshCorrectedPreviewAsync(photo, forceReloadBase: true, generation, maxEdge: 0, showSpinner: false);
+        }
+        catch
+        {
+            // Экранного превью достаточно, полный кадр можно догрузить позже.
+        }
+    }
+
+    private void PrefetchNeighborPreviews(PhotoItemViewModel photo)
+    {
+        var index = VisiblePhotos.IndexOf(photo);
+        if (index < 0)
+        {
+            return;
+        }
+
+        foreach (var neighbor in new[] { index - 1, index + 1 })
+        {
+            if (neighbor < 0 || neighbor >= VisiblePhotos.Count)
+            {
+                continue;
+            }
+
+            var path = VisiblePhotos[neighbor].Path;
+            _ = Task.Run(() =>
+            {
+                try
+                {
+                    _previewCache.GetOrCreate(path, "preview-screen", ScreenPreviewEdge,
+                        () => RawDecoder.LoadBasePreviewJpeg(path, ScreenPreviewEdge));
+                }
+                catch
+                {
+                    // Соседний кадр не обязан открыться заранее.
+                }
+            });
         }
     }
 
@@ -1240,6 +1430,7 @@ public partial class MainWindowViewModel : ViewModelBase
     partial void OnPreviewImageChanged(Bitmap? value)
     {
         OnPropertyChanged(nameof(ShowPreviewImage));
+        OnPropertyChanged(nameof(ShowPreviewLoading));
         OnPropertyChanged(nameof(ShowOpenFolderPrompt));
         OnPropertyChanged(nameof(ShowPhotoWorkspace));
         OnPropertyChanged(nameof(ShowCommandBar));
@@ -1248,13 +1439,14 @@ public partial class MainWindowViewModel : ViewModelBase
     private async Task RefreshCorrectedPreviewAsync(
         PhotoItemViewModel photo,
         bool forceReloadBase,
-        int? generation = null)
+        int? generation = null,
+        int maxEdge = ScreenPreviewEdge,
+        bool showSpinner = true)
     {
         var gen = generation ?? ++_previewGeneration;
         var path = photo.Path;
         var edit = photo.Edit.Clone();
-        var showSpinner = forceReloadBase || generation is not null;
-        if (showSpinner)
+        if (showSpinner && PreviewImage is null)
         {
             IsPreviewLoading = true;
         }
@@ -1276,11 +1468,11 @@ public partial class MainWindowViewModel : ViewModelBase
         {
             var (baseJpeg, corrected) = await Task.Run(() =>
             {
-                // maxEdge 0 — полный встроенный JPEG / полный кадр, чтобы на 100% смотреть резкость.
+                var kind = maxEdge <= 0 ? "preview-full" : "preview-screen";
                 var baseBytes = reuseCache
                     ? cached!
-                    : _previewCache.GetOrCreate(path, "preview-full", 0,
-                        () => RawDecoder.LoadBasePreviewJpeg(path, maxEdge: 0));
+                    : _previewCache.GetOrCreate(path, kind, maxEdge,
+                        () => RawDecoder.LoadBasePreviewJpeg(path, maxEdge));
                 var jpeg = ColorCorrectionService.ApplyToJpeg(baseBytes, edit, quality: 92);
                 return (baseBytes, jpeg);
             });
@@ -1331,7 +1523,13 @@ public partial class MainWindowViewModel : ViewModelBase
 
     private async Task LoadThumbnailsAsync(CancellationToken token)
     {
-        foreach (var photo in _allPhotos)
+        var origin = SelectedPhoto is null ? 0 : Math.Max(0, _allPhotos.IndexOf(SelectedPhoto));
+        var ordered = _allPhotos
+            .Select((photo, index) => (photo, distance: Math.Abs(index - origin)))
+            .OrderBy(item => item.distance)
+            .Select(item => item.photo);
+
+        foreach (var photo in ordered)
         {
             if (token.IsCancellationRequested)
             {
@@ -1356,7 +1554,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
             var bytes = await Task.Run(() =>
                 _previewCache.GetOrCreate(photo.Path, "thumb", 240,
-                    () => RawDecoder.LoadPreviewJpeg(photo.Path, maxEdge: 240)), token);
+                    () => RawDecoder.LoadBasePreviewJpeg(photo.Path, maxEdge: 240)), token);
             if (token.IsCancellationRequested)
             {
                 return;
@@ -1386,6 +1584,8 @@ public partial class MainWindowViewModel : ViewModelBase
         var generation = ++_qualityUiGeneration;
         CurrentHistogram.Clear();
         SelectedFileName = photo?.FileName ?? "";
+        OnPropertyChanged(nameof(HasSelectedFile));
+        OnPropertyChanged(nameof(WindowTitle));
         CameraModel = photo?.Quality?.CameraLine ?? "";
         HoverRating = 0;
         OnPropertyChanged(nameof(EffectiveRating));
@@ -1399,6 +1599,8 @@ public partial class MainWindowViewModel : ViewModelBase
             SharpnessStatus = photo is null ? "Нет данных" : "Анализ…";
             ClipStatus = photo is null ? "Нет данных" : "Анализ…";
             NoiseStatus = photo is null ? "Нет данных" : "Анализ…";
+            FaceStatus = photo is null ? "Нет данных" : "Анализ…";
+            FaceIconBrush = Avalonia.Media.Brush.Parse("#C5C9CC");
             SharpnessOk = false;
             ClipOk = false;
             NoiseOk = false;
@@ -1418,10 +1620,11 @@ public partial class MainWindowViewModel : ViewModelBase
 
         SharpnessStatus = quality.Badge switch
         {
-            SharpnessBadge.Soft when quality.IsSoftReject => "Смаз",
+            SharpnessBadge.Soft when quality.IsSoftReject => "Брак",
             SharpnessBadge.Soft => "Под вопросом",
-            SharpnessBadge.Unknown => "Нет данных",
-            _ => "Хорошая"
+            SharpnessBadge.Unknown => "Мало текстуры",
+            SharpnessBadge.Sharp => "Хорошая",
+            _ => "Норма"
         };
         SharpnessOk = quality.Badge is SharpnessBadge.Normal or SharpnessBadge.Sharp;
 
@@ -1439,6 +1642,22 @@ public partial class MainWindowViewModel : ViewModelBase
             NoiseOk = false;
         }
 
+        if (!quality.FacesAnalyzed)
+        {
+            FaceStatus = "Нет данных";
+            FaceIconBrush = Avalonia.Media.Brush.Parse("#C5C9CC");
+        }
+        else if (quality.HasFaces)
+        {
+            FaceStatus = quality.FaceCount == 1 ? "Есть" : $"Есть · {quality.FaceCount}";
+            FaceIconBrush = Avalonia.Media.Brush.Parse("#A0F5C3");
+        }
+        else
+        {
+            FaceStatus = "Нет";
+            FaceIconBrush = Avalonia.Media.Brush.Parse("#C5C9CC");
+        }
+
         foreach (var bar in photo.HistogramBars)
         {
             CurrentHistogram.Add(bar);
@@ -1446,6 +1665,7 @@ public partial class MainWindowViewModel : ViewModelBase
 
         OnPropertyChanged(nameof(AutoRating));
         OnPropertyChanged(nameof(HasAutoRating));
+        OnPropertyChanged(nameof(IsSelectedSoftReject));
         OnPropertyChanged(nameof(AutoRatingLabel));
     }
 
@@ -1458,6 +1678,8 @@ public partial class MainWindowViewModel : ViewModelBase
         SharpnessStatus = "Нет данных";
         ClipStatus = "Нет данных";
         NoiseStatus = "Нет данных";
+        FaceStatus = "Нет данных";
+        FaceIconBrush = Avalonia.Media.Brush.Parse("#C5C9CC");
         SharpnessOk = false;
         ClipOk = false;
         NoiseOk = false;
@@ -1497,15 +1719,22 @@ public partial class MainWindowViewModel : ViewModelBase
     private void RefreshCaption()
     {
         OnPropertyChanged(nameof(CurrentCaption));
+        OnPropertyChanged(nameof(WindowTitle));
+        OnPropertyChanged(nameof(HasSelectedFile));
         OnPropertyChanged(nameof(CanGoPrevious));
         OnPropertyChanged(nameof(CanGoNext));
         OnPropertyChanged(nameof(FlaggedCountText));
+        OnPropertyChanged(nameof(MarkedCount));
+        OnPropertyChanged(nameof(CanSelectSoftRejects));
+        OnPropertyChanged(nameof(CanClearMarks));
+        OnPropertyChanged(nameof(CanDeleteMarked));
         OnPropertyChanged(nameof(AnalysisLabel));
         OnPropertyChanged(nameof(ShowAnalysisProgress));
         OnPropertyChanged(nameof(FilterTitle));
         OnPropertyChanged(nameof(EffectiveRating));
         OnPropertyChanged(nameof(AutoRating));
         OnPropertyChanged(nameof(HasAutoRating));
+        OnPropertyChanged(nameof(IsSelectedSoftReject));
         OnPropertyChanged(nameof(AutoRatingLabel));
     }
 

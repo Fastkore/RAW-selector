@@ -113,13 +113,6 @@ public partial class MainWindow : Window
         AutoStar4.Foreground = auto >= 4 ? AutoOn : AutoOff;
         AutoStar5.Foreground = auto >= 5 ? AutoOn : AutoOff;
 
-        var flagged = vm.SelectedPhoto?.IsSelected == true;
-        FlagGlyph.Stroke = flagged
-            ? Avalonia.Media.Brush.Parse("#A0F5C3")
-            : Avalonia.Media.Brush.Parse("#F5F6F7");
-        RejectGlyph.Stroke = vm.SelectedPhoto?.IsRejected == true
-            ? Avalonia.Media.Brush.Parse("#F48181")
-            : Avalonia.Media.Brush.Parse("#F5F6F7");
         CompareLeftFrame.BorderBrush = vm.CompareLeftActive
             ? Avalonia.Media.Brush.Parse("#A0F5C3")
             : Avalonia.Media.Brush.Parse("#414447");
@@ -257,6 +250,24 @@ public partial class MainWindow : Window
         scroll.Offset = new Avalonia.Vector(
             Math.Max(0, scroll.Offset.X - delta * 138),
             scroll.Offset.Y);
+        e.Handled = true;
+    }
+
+    private void OnMarkClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not CheckBox box || DataContext is not MainWindowViewModel vm)
+        {
+            return;
+        }
+
+        var photo = box.DataContext as PhotoItemViewModel ?? vm.SelectedPhoto;
+        if (photo is null)
+        {
+            return;
+        }
+
+        vm.CommitPhotoMark(photo);
+        UpdateChrome();
         e.Handled = true;
     }
 
@@ -401,14 +412,6 @@ public partial class MainWindow : Window
                     e.Handled = true;
                 }
                 break;
-            case Key.X:
-                if (IsRejectKey(e))
-                {
-                    vm.ToggleRejectedCommand.Execute(null);
-                    UpdateChrome();
-                    e.Handled = true;
-                }
-                break;
             case Key.Tab:
                 if (e.KeyModifiers == KeyModifiers.None && e.Source is not Button and not TextBox)
                 {
@@ -461,7 +464,15 @@ public partial class MainWindow : Window
                 e.Handled = true;
                 break;
             case Key.Delete:
-                vm.DeleteCurrentCommand.Execute(null);
+                if (vm.CanDeleteMarked)
+                {
+                    vm.DeleteMarkedCommand.Execute(null);
+                }
+                else
+                {
+                    vm.DeleteCurrentCommand.Execute(null);
+                }
+
                 e.Handled = true;
                 break;
         }
@@ -525,7 +536,7 @@ public partial class MainWindow : Window
         InspectorHost.IsVisible = chrome;
         MainGrid.ColumnDefinitions[1].Width = new GridLength(Math.Max(0, inspector));
         RootGrid.RowDefinitions[0].Height = new GridLength(!chrome ? 0 : height >= 820 ? 58 : 48);
-        RootGrid.RowDefinitions[2].Height = new GridLength(!chrome ? 0 : height >= 820 ? 152 : height >= 650 ? 116 : 40);
+        RootGrid.RowDefinitions[2].Height = new GridLength(!chrome ? 0 : height >= 820 ? 168 : height >= 650 ? 132 : 40);
         RootGrid.RowDefinitions[3].Height = new GridLength(!chrome ? 0 : height >= 820 ? 51 : height >= 650 ? 34 : 32);
         BrandText.IsVisible = chrome && width >= 820;
         HeaderBar.IsVisible = chrome;
@@ -626,20 +637,5 @@ public partial class MainWindow : Window
         }
 
         return e.KeySymbol is "а" or "А";
-    }
-
-    private static bool IsRejectKey(KeyEventArgs e)
-    {
-        if (e.KeyModifiers != KeyModifiers.None)
-        {
-            return false;
-        }
-
-        if (e.PhysicalKey == PhysicalKey.X || e.Key == Key.X)
-        {
-            return true;
-        }
-
-        return e.KeySymbol is "ч" or "Ч";
     }
 }

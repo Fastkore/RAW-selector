@@ -1,3 +1,4 @@
+using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using RawSelector.Models;
@@ -75,7 +76,12 @@ public partial class PhotoItemViewModel : ViewModelBase
     [NotifyPropertyChangedFor(nameof(HistogramBars))]
     [NotifyPropertyChangedFor(nameof(AutoRating))]
     [NotifyPropertyChangedFor(nameof(HasAutoRating))]
+    [NotifyPropertyChangedFor(nameof(HasPositiveAutoRating))]
     [NotifyPropertyChangedFor(nameof(AutoRatingText))]
+    [NotifyPropertyChangedFor(nameof(FacesAnalyzed))]
+    [NotifyPropertyChangedFor(nameof(HasFaces))]
+    [NotifyPropertyChangedFor(nameof(FaceIconBrush))]
+    [NotifyPropertyChangedFor(nameof(FaceToolTip))]
     private PhotoQualityMetrics? _quality;
 
     public bool HasRating => Rating > 0;
@@ -94,13 +100,36 @@ public partial class PhotoItemViewModel : ViewModelBase
 
     public int AutoRating => Quality?.SuggestedRating ?? 0;
 
-    public bool HasAutoRating => AutoRating > 0;
+    public bool HasAutoRating => Quality is { Analyzed: true, SuggestedRating: not null };
 
-    public string AutoRatingText => HasAutoRating ? new string('★', AutoRating) : "···";
+    public bool HasPositiveAutoRating => AutoRating > 0;
+
+    public string AutoRatingText => IsSoftReject
+        ? "Брак"
+        : HasPositiveAutoRating
+            ? new string('★', AutoRating)
+            : "···";
 
     public bool IsAnalyzed => Quality?.Analyzed == true;
 
     public bool IsSoftReject => Quality?.IsSoftReject == true;
+
+    public bool FacesAnalyzed => Quality?.FacesAnalyzed == true;
+
+    public bool HasFaces => Quality?.HasFaces == true;
+
+    public IBrush FaceIconBrush => HasFaces ? FaceOnBrush : FaceOffBrush;
+
+    public string FaceToolTip => !FacesAnalyzed
+        ? "Лица ещё не проверены"
+        : HasFaces
+            ? FaceCount == 1 ? "Найдено лицо" : $"Найдено лиц: {FaceCount}"
+            : "Лиц нет";
+
+    public int FaceCount => Quality?.FaceCount ?? 0;
+
+    private static readonly IBrush FaceOnBrush = Brush.Parse("#A0F5C3");
+    private static readonly IBrush FaceOffBrush = Brush.Parse("#C5C9CC");
 
     public bool HasClippedHighlights => Quality?.HasClippedHighlights == true;
 
